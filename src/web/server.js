@@ -87,7 +87,6 @@ export function metrics() {
     review_pass_pct: verdicts.length ? Math.round((verdicts.filter((v) => v.verdict === 'PASS').length / verdicts.length) * 100) : null,
     month_cost_usd: Math.round(sum(usage, 'cost_usd') * 100) / 100,
     month_tokens: sum(usage, 'input_tokens') + sum(usage, 'output_tokens'),
-    sdk_credit_usd: cfg.monthly_sdk_credit_usd ?? null,
     cost_by_role: byRole,
   };
 }

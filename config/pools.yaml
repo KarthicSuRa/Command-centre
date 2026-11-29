@@ -8,14 +8,12 @@ timezone: Europe/Zurich
 
 pools:
   claude:
-    label: Claude Pro (interactive)
+    label: Claude Pro
+    # Headless claude -p runs, signed in with Pro, use these same 5-hour and weekly limits.
     window_hours: 5
     weekly_reset: { day: thu, time: "09:00" }
     max_parallel: 1
-  claude-sdk:
-    label: Claude Agent SDK credit (claude -p)
-    monthly_reset_day: 1
-    max_parallel: 1
+    min_gap_seconds: 60
   antigravity-a:
     label: Antigravity, Google account A
     window_hours: 5

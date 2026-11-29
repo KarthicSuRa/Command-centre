@@ -65,7 +65,6 @@ const laneOf = (s) => (s === 'needs_input' || s === 'failed' ? 'running' : s);
 
 const AGENTS = {
   claude: { short: 'CP', color: '#f97316', name: 'Claude Pro', role: 'Planner and hard problems' },
-  'claude-sdk': { short: 'SDK', color: '#e8590c', name: 'Claude Agent SDK', role: 'Headless runs and planning' },
   'antigravity-a': { short: 'A', color: '#4f6bff', name: 'Antigravity A', role: 'Main coder' },
   'antigravity-b': { short: 'B', color: '#8b5cf6', name: 'Antigravity B', role: 'Coder and big reads' },
   'antigravity-c': { short: 'C', color: '#06b6d4', name: 'Antigravity C', role: 'Research and coding' },
@@ -502,15 +501,13 @@ function flyFor(e) {
 
 function metricTiles() {
   const m = S.metrics || {};
-  const credit = m.sdk_credit_usd;
-  const pct = credit ? Math.min(100, Math.round((m.month_cost_usd / credit) * 100)) : 0;
   const money = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });
   const tile = (s, ic, val, lbl, extra = '') => `<div class="card kpi" style="${sv(s)}"><span class="ico">${icon(ic)}</span><span class="val num">${val}</span><span class="lbl">${lbl}</span>${extra}</div>`;
   return `<section class="kpis" aria-label="Efficiency">
     ${tile('done', 'checkCircle', m.first_try_pct === null || m.first_try_pct === undefined ? '–' : `${m.first_try_pct}%`, m.runs ? `pass first try (${nf.format(m.runs)} runs)` : 'first-try pass rate (no runs yet)')}
     ${tile('review', 'retry', nf.format(m.auto_fixed || 0), 'fixed by the loop, not by you')}
     ${tile('running', 'play', m.avg_minutes === null || m.avg_minutes === undefined ? '–' : `${m.avg_minutes} min`, 'average run')}
-    ${tile('needs_input', 'coins', money.format(m.month_cost_usd || 0), credit ? `of ${money.format(credit)} Claude credit this month` : 'Claude spend this month', credit ? `<span class="credit"><i style="width:${pct}%"></i></span>` : '')}
+    ${tile('needs_input', 'coins', money.format(m.month_cost_usd || 0), 'of Claude work this month at API prices, included in Pro')}
   </section>`;
 }
 
@@ -647,6 +644,14 @@ function signInCmd(w) {
     : `HOME=${w.home} ${w.binary}`;
 }
 
+function guardNote() {
+  const g = CFG.claude_guard || {};
+  const text = !g.live ? `Background Claude runs use your normal Pro limits. Turn on live usage so they can pause before the last ${g.reserve_pct ?? 30}% of your week.`
+    : g.paused ? `Background Claude runs are paused: ${g.reason}.`
+    : `Background Claude runs use your normal Pro limits and pause before the last ${g.reserve_pct}% of your week, so you always have Claude for yourself.`;
+  return `<div class="feed-note ${g.live && !g.paused ? 'ok' : ''}">${icon(g.paused ? 'alert' : 'shield')}<div>${esc(text)}</div></div>`;
+}
+
 // Sign-in state from /api/accounts, filled in after the page renders.
 let ACCTS = null;
 function connectBlock(id, label) {
@@ -668,11 +673,11 @@ function poolForm(p) {
     ? `<div class="feed-note ${CFG.claude_statusline ? 'ok' : ''}">${icon(CFG.claude_statusline ? 'checkCircle' : 'info')}<div><b>${CFG.claude_statusline ? 'Live usage is on.' : 'Turn on live usage.'}</b> ${CFG.claude_statusline
         ? `Claude Code reports your 5-hour and weekly usage here whenever you use it${cap.source === 'claude-code' ? ` (last update ${ago(cap.reported_at)})` : ''}.`
         : 'Claude Code can hand its own usage numbers to the dashboard through its official status line.'}
-        ${CFG.claude_statusline ? '' : `<p style="margin-top:8px"><button type="button" class="btn sm soft" data-statusline>Turn on live usage</button></p>`}</div></div>${connectBlock('claude', 'Claude')}`
+        ${CFG.claude_statusline ? '' : `<p style="margin-top:8px"><button type="button" class="btn sm soft" data-statusline>Turn on live usage</button></p>`}</div></div>${guardNote()}${connectBlock('claude', 'Claude')}`
     : p.id.startsWith('antigravity') ? `<div class="feed-note">${icon('info')}<div><b>Usage is typed in.</b> Google offers no official way for other apps to read Antigravity quota, and the tools that do it reuse your login, which Google's terms forbid. Glance at <code>/usage</code> in Antigravity and record it here:
         <span class="inline-usage" data-usage="${esc(p.id)}"><button type="button" class="set-usage" data-set-usage="${esc(p.id)}">${cap.used_pct === null || cap.used_pct === undefined ? 'Set usage' : `Update usage (${nf.format(cap.used_pct)}% used)`}</button></span>
         </div></div>${w ? `${connectBlock(w.name, p.label)}<details class="sub manual"><summary>Signing in over SSH instead?</summary><div class="cmdline"><code>${esc(signInCmd(w))}</code>${copyBtn(signInCmd(w))}</div></details>` : ''}`
-    : p.id === 'claude-sdk' ? `<div class="feed-note ${CFG.spend?.stopped ? '' : 'ok'}">${icon(CFG.spend?.stopped ? 'alert' : 'shield')}<div><b>$${nf.format(CFG.spend?.month_usd ?? 0)} of $${nf.format(CFG.monthly_sdk_credit_usd ?? 20)} used this month.</b> ${CFG.spend?.guard === false ? 'Spending guard is off.' : CFG.spend?.stopped ? 'Claude runs are paused until the credit resets, so nothing is ever charged.' : `Claude runs pause automatically at ${Math.round((CFG.spend?.guard_at ?? 0.95) * 100)}% of the credit, so nothing is ever charged.`}</div></div>` : '';
+    : '';
   return `<form class="set-row" data-form="pool" data-id="${esc(p.id)}">
     <div class="set-who"><span class="avatar" style="--a:${a.color}">${esc(a.short)}</span><div><b>${esc(p.label)}</b><span class="sub">${esc(a.role)}</span></div></div>
     <div class="form-grid">
@@ -717,12 +722,11 @@ function renderSettings() {
         <section class="card"><div class="card-head"><h2>${icon('zap')}Automation</h2></div><div class="card-body">
           <form data-form="settings" class="form-grid">
             <label class="span2">Your name (greeting)<input name="owner" maxlength="40" value="${esc(CFG.owner)}"></label>
-            <label class="span2">How Opus plans your hints<select name="planner_mode">${opt('interactive', 'In my Claude Code session (uses my plan limits)', CFG.planner.mode)}${opt('headless', 'Right away in the background (uses Agent SDK credit)', CFG.planner.mode)}</select></label>
+            <label class="span2">How Opus plans your hints<select name="planner_mode">${opt('interactive', 'In my Claude Code session (uses my plan limits)', CFG.planner.mode)}${opt('headless', 'Right away in the background (uses my Pro limits)', CFG.planner.mode)}</select></label>
             <label class="check span2"><input type="checkbox" name="review" ${L.review !== false ? 'checked' : ''}><span>Sonnet reviews every finished run</span></label>
             <label class="check span2"><input type="checkbox" name="triage" ${L.triage ? 'checked' : ''}><span>Haiku explains failures</span></label>
             <label>Automatic fixes<select name="max_fix_attempts">${[0, 1, 2].map((n) => opt(n, n === 0 ? 'None' : `${n} per task`, L.max_fix_attempts ?? 1)).join('')}</select></label>
-            <label class="check span2"><input type="checkbox" name="budget_guard" ${CFG.spend?.guard !== false ? 'checked' : ''}><span>Pause Claude runs before the monthly credit runs out (never charge me)</span></label>
-            <label>Monthly Claude credit ($)<input name="monthly_sdk_credit_usd" type="number" min="0" step="1" inputmode="decimal" value="${esc(CFG.monthly_sdk_credit_usd ?? 20)}"></label>
+            <label>Keep for my own Claude use (% of week)<input name="claude_reserve_pct" type="number" min="0" max="90" step="5" inputmode="numeric" value="${esc(CFG.claude_guard?.reserve_pct ?? 30)}"></label>
             <div class="set-actions span2"><button class="btn sm primary" type="submit">Save</button></div>
           </form></div></section>
         <section class="card"><div class="card-head"><h2>${icon('terminal')}Tools on this machine</h2><button type="button" class="btn sm soft" data-check-tools>Check now</button></div><div class="card-body" id="tools-out"><p class="sub">Checks that claude, agy and opencode are installed. Runs only <code>--version</code>: no quota used.</p></div></section>
@@ -777,7 +781,7 @@ async function saveForm(f) {
       if (f.dataset.form === 'project') await api(`/api/config/project/${f.dataset.id}`, { method: 'PUT', body: JSON.stringify(body) });
       else await api('/api/config/project', { method: 'POST', body: JSON.stringify(body) });
     } else if (f.dataset.form === 'settings') {
-      await api('/api/config/settings', { method: 'PUT', body: JSON.stringify({ ...v, max_fix_attempts: Number(v.max_fix_attempts), monthly_sdk_credit_usd: Number(v.monthly_sdk_credit_usd) }) });
+      await api('/api/config/settings', { method: 'PUT', body: JSON.stringify({ ...v, max_fix_attempts: Number(v.max_fix_attempts), claude_reserve_pct: Number(v.claude_reserve_pct) }) });
     }
     say('Saved.', 'ok');
     await refresh(true);

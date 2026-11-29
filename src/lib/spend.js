@@ -1,20 +1,20 @@
-// Claude headless spend this month, from the per-run cost each `claude -p` reports.
-// Used to stop Claude runs before the monthly Agent SDK credit runs out, so nothing can
-// spill into paid usage credits even if you ever switch those on.
-import { readAll } from './events.js';
+// Keep part of your Claude Pro limits for yourself.
+// Headless claude -p runs signed in with Pro use the same 5-hour and weekly limits as your own
+// Claude Code use (support.claude.com/en/articles/15036540). This pauses background Claude runs
+// before they eat into the share you keep, using the numbers Claude Code's status line reports.
 import { config } from './config.js';
+import { capacity } from './ledger.js';
 
-export function monthSpend() {
-  const month = new Date().toISOString().slice(0, 7);
-  return readAll().filter((e) => e.type === 'run_usage' && e.ts.startsWith(month) && typeof e.cost_usd === 'number')
-    .reduce((a, e) => a + e.cost_usd, 0);
-}
-
-// true when Claude runs should stop for the rest of the month.
-export function claudeBudgetReached() {
+export function claudeGuard() {
   const cfg = config();
-  if (cfg.budget_guard === false) return false;
-  const credit = Number(cfg.monthly_sdk_credit_usd);
-  if (!credit) return false;
-  return monthSpend() >= credit * (cfg.budget_guard_at ?? 0.95);
+  const reserve = Number(cfg.claude_reserve_pct ?? 30);
+  const fiveMax = Number(cfg.claude_five_hour_max_pct ?? 80);
+  const c = capacity().find((p) => p.id === 'claude') || {};
+  const fed = c.source === 'claude-code';
+  let reason = null;
+  if (fed && typeof c.used_pct === 'number' && c.used_pct >= 100 - reserve) reason = `weekly Claude use is ${Math.round(c.used_pct)}%; keeping the last ${reserve}% for you`;
+  else if (fed && typeof c.five_hour_pct === 'number' && c.five_hour_pct >= fiveMax) reason = `5-hour Claude window is ${Math.round(c.five_hour_pct)}% used; waiting for it to reset`;
+  return { reserve_pct: reserve, five_hour_max_pct: fiveMax, live: fed, weekly_pct: c.used_pct ?? null, five_hour_pct: c.five_hour_pct ?? null, paused: !!reason, reason };
 }
+
+export const claudePaused = () => claudeGuard().paused;

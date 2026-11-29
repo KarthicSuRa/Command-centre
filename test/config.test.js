@@ -35,10 +35,10 @@ test('projects: edit, guard data class, and add', () => {
 });
 
 test('automation settings', () => {
-  const c = C.updateSettings({ planner_mode: 'interactive', review: false, max_fix_attempts: 2, monthly_sdk_credit_usd: 25, owner: 'Karthic' });
+  const c = C.updateSettings({ planner_mode: 'interactive', review: false, max_fix_attempts: 2, claude_reserve_pct: 25, owner: 'Karthic' });
   assert.equal(c.planner.mode, 'interactive');
   assert.equal(c.loop.review, false);
   assert.equal(c.loop.max_fix_attempts, 2);
-  assert.equal(c.monthly_sdk_credit_usd, 25);
+  assert.equal(c.claude_guard.reserve_pct, 25);
   assert.throws(() => C.updateSettings({ planner_mode: 'turbo' }), /interactive or headless/);
 });

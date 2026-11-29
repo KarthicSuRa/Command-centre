@@ -122,7 +122,7 @@ set HOME=%USERPROFILE%\.cc-homes\agy-a& set USERPROFILE=%USERPROFILE%\.cc-homes\
   (see `.env.example`). Only your id is answered.
 - **Planner from the phone:** run `claude remote-control` in this folder and open the session in the
   Claude app, or leave `planner.mode: headless` so Telegram hints start a one-shot Opus run
-  (this draws from the Agent SDK credit).
+  (this uses your normal Claude Pro limits).
 
 ### 24/7 on the Oracle Always Free VM
 

@@ -49,14 +49,16 @@ dispatcher:
     - "DROP TABLE"
     - "rm -rf"
 
-monthly_sdk_credit_usd: 20     # Agent SDK credit on Pro; the dashboard shows spend against it
-budget_guard: true             # stop Claude runs at 95% of the credit: never spill into paid usage
-budget_guard_at: 0.95
+# Claude runs share your Pro limits with your own Claude Code use. Background runs pause when
+# your weekly use passes (100 - reserve)% or the 5-hour window passes five_hour_max_pct,
+# so you always keep this much for yourself. Needs live usage on (Settings).
+claude_reserve_pct: 30
+claude_five_hour_max_pct: 80
 
 planner:
   # interactive: hints land in inbox/ for your Remote Control planner session.
   # headless: the bot also runs `claude -p` with Opus to plan right away
-  #           (draws from the Agent SDK credit).
+  #           (uses your Pro limits).
   mode: headless
   model: opus
 

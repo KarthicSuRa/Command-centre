@@ -10,7 +10,7 @@ import { config } from '../lib/config.js';
 import { getProject } from '../lib/projects.js';
 import { setStatus } from '../lib/tasks.js';
 import { emit } from '../lib/events.js';
-import { claudeBudgetReached } from '../lib/spend.js';
+import { claudeGuard } from '../lib/spend.js';
 
 const SECRET_ENV = ['CC_APPROVAL_SECRET', 'CC_APPROVAL_KEY_FILE', 'TELEGRAM_BOT_TOKEN', 'CC_WEB_TOKEN'];
 
@@ -158,7 +158,7 @@ function header(logFile, text) {
 async function helper(name, prompt, { task, cwd, logFile, minutes }) {
   const w = config().workers[name];
   if (!w?.command?.length) return { skipped: `no worker "${name}" configured` };
-  if (w.pool === 'claude-sdk' && claudeBudgetReached()) return { skipped: 'monthly Claude credit nearly used; skipped to avoid any charge' };
+  if (w.pool === 'claude') { const g = claudeGuard(); if (g.paused) return { skipped: g.reason }; }
   const vars = { prompt, turns: 8, model: w.model || '', task_id: task.id, worktree: cwd };
   const [cmd, ...args] = w.command.map((a) => fill(a, vars));
   const res = await runProcess(cmd, args, { cwd, env: workerEnv(w), logFile, minutes });

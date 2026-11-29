@@ -23,10 +23,10 @@ const json = (result, cost) => `console.log(JSON.stringify({type:'result',result
 const wf = path.join(root, 'config', 'workers.yaml');
 const W = YAML.parse(fs.readFileSync(wf, 'utf8'));
 W.workers['fake-worker'] = { pool: 'antigravity-b', data_classes: ['own'], command: [node, '-e', "require('fs').appendFileSync('work.txt','attempt\\n'); console.log('done')"] };
-W.workers['fake-reviewer'] = { pool: 'claude-sdk', data_classes: ['own'], command: [node, '-e',
+W.workers['fake-reviewer'] = { pool: 'claude', data_classes: ['own'], command: [node, '-e',
   `const fs=require('fs'),f=${JSON.stringify(state)};const n=fs.existsSync(f)?fs.readFileSync(f,'utf8').length:0;fs.appendFileSync(f,'x');` +
   `const r=n===0?'criterion 1 not met\\nVERDICT: FIX also write the README line':'all met\\nVERDICT: PASS';${json('__R__', 0.012).replace('"__R__"', 'r')}`] };
-W.workers['fake-triage'] = { pool: 'claude-sdk', data_classes: ['own'], command: [node, '-e', json('The test script is missing from package.json; add it.', 0.001)] };
+W.workers['fake-triage'] = { pool: 'claude', data_classes: ['own'], command: [node, '-e', json('The test script is missing from package.json; add it.', 0.001)] };
 W.workers['failing-worker'] = { pool: 'antigravity-b', data_classes: ['own'], command: [node, '-e', "console.error('boom'); process.exit(3)"] };
 fs.writeFileSync(wf, YAML.stringify(W));
 const sf = path.join(root, 'config', 'settings.yaml');

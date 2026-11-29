@@ -8,7 +8,7 @@ import { P } from './paths.js';
 import { config } from './config.js';
 import { parse, stringify } from './fm.js';
 import { getProject, listProjects } from './projects.js';
-import { monthSpend, claudeBudgetReached } from './spend.js';
+import { claudeGuard } from './spend.js';
 
 export class ConfigError extends Error {}
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -43,10 +43,9 @@ export function readConfigForUi() {
     projects: listProjects().map(({ notes, ...p }) => p),
     routing: cfg.routing, routing_fallback: cfg.routing_fallback || {},
     loop: cfg.loop || {}, planner: cfg.planner || {}, budgets: cfg.budgets || {},
-    monthly_sdk_credit_usd: cfg.monthly_sdk_credit_usd ?? null,
     phone: { telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_OWNER_ID), web_token: !!env.CC_WEB_TOKEN },
     claude_statusline: statusline,
-    spend: { month_usd: Math.round(monthSpend() * 100) / 100, guard: cfg.budget_guard !== false, guard_at: cfg.budget_guard_at ?? 0.95, stopped: claudeBudgetReached() },
+    claude_guard: claudeGuard(),
     root: P.root,
     platform: process.platform,
   };
@@ -134,12 +133,7 @@ export function updateSettings(body) {
     if (body.review !== undefined) doc.setIn(['loop', 'review'], !!body.review);
     if (body.max_fix_attempts !== undefined) doc.setIn(['loop', 'max_fix_attempts'], int(body.max_fix_attempts, 0, 2, 'Automatic fixes'));
     if (body.triage !== undefined) doc.setIn(['loop', 'triage'], body.triage ? 'claude-triage' : false);
-    if (body.monthly_sdk_credit_usd !== undefined) {
-      const n = Number(body.monthly_sdk_credit_usd);
-      if (!(n >= 0 && n <= 10000)) throw new ConfigError('Monthly credit must be a dollar amount.');
-      doc.set('monthly_sdk_credit_usd', n);
-    }
-    if (body.budget_guard !== undefined) doc.set('budget_guard', !!body.budget_guard);
+    if (body.claude_reserve_pct !== undefined) doc.set('claude_reserve_pct', int(body.claude_reserve_pct, 0, 90, 'Share kept for you'));
   });
   return readConfigForUi();
 }
