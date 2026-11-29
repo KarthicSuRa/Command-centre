@@ -44,7 +44,7 @@ export function readConfigForUi() {
     projects: listProjects().map(({ notes, ...p }) => p),
     routing: cfg.routing, routing_fallback: cfg.routing_fallback || {},
     loop: cfg.loop || {}, planner: cfg.planner || {}, budgets: cfg.budgets || {},
-    phone: { telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_OWNER_ID), web_token: !!env.CC_WEB_TOKEN },
+    phone: { web_token: !!env.CC_WEB_TOKEN },
     claude_statusline: statusline,
     claude_guard: claudeGuard(),
     root: P.root,

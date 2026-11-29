@@ -103,7 +103,7 @@ server.registerTool('get_routing', {
 }));
 
 server.registerTool('read_inbox', {
-  description: 'Unprocessed requests from the human (Telegram, dashboard, files).',
+  description: 'Unprocessed requests from the human (dashboard, cc CLI, files).',
   inputSchema: {},
 }, guard(async () => {
   const files = fs.existsSync(P.inbox) ? fs.readdirSync(P.inbox).filter((f) => f.endsWith('.md')).sort() : [];
@@ -147,7 +147,7 @@ server.registerTool('search_kb', {
 }));
 
 server.registerTool('note', {
-  description: 'Message the human (shows in Telegram and on the dashboard), e.g. a clarifying question.',
+  description: 'Message the human (shows on the dashboard), e.g. a clarifying question.',
   inputSchema: { text: z.string().max(800), task: z.string().optional() },
 }, guard(async ({ text, task }) => { emit('planner_note', { text, task }); return ok('sent'); }));
 

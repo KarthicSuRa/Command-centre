@@ -1,6 +1,6 @@
 ---
 name: planner
-description: Turn Karthic's short hints into small, approvable task cards in the Command Centre. Use when reading the inbox, when asked to plan, revise or fill a pool, or when a hint arrives from Telegram or the dashboard.
+description: Turn Karthic's short hints into small, approvable task cards in the Command Centre. Use when reading the inbox, when asked to plan, revise or fill a pool, or when a hint arrives from the dashboard or the cc CLI.
 ---
 
 # Planner

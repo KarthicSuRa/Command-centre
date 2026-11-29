@@ -8,7 +8,6 @@ const root = sandbox();
 process.env.CC_PLANNER_BIN = 'definitely-not-claude'; // never launch a real planner in tests
 const C = await import('../src/bot/commands.js');
 const T = await import('../src/lib/tasks.js');
-const { render } = await import('../src/bot/telegram.js');
 
 test('parsing: commands vs free-text hints', () => {
   assert.deepEqual(C.parse('go 12'), { cmd: 'go', ids: ['T12'] });
@@ -37,13 +36,6 @@ test('go approves all proposed; risky ones need yes', () => {
   assert.match(C.handle('yes').text, /one by one/);
   C.handle(`yes ${b.id.slice(1)}`);
   assert.equal(T.readTask(b.id).effective_status, 'approved');
-});
-
-test('proposal notifications carry Go/Drop buttons', () => {
-  const t = T.proposeTask({ project: 'command-centre', title: 'Add capacity gauge colours', type: 'implement', body: 'x', acceptance: ['colours'] });
-  const msg = render({ type: 'task_proposed', task: t.id });
-  assert.match(msg.text, /New proposal/);
-  assert.equal(msg.buttons[0][0].data, `go:${t.id}`);
 });
 
 test('status and capacity summaries render', () => {

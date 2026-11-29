@@ -18,8 +18,6 @@ import { expandHome } from '../lib/paths.js';
 import { resolveBin } from '../lib/bins.js';
 import { connectProject, ideStatus } from '../dispatcher/ide.js';
 import * as OC from '../lib/opencode.js';
-import { doctor } from '../bot/doctor.js';
-import { loadEnv } from '../lib/dotenv.js';
 import { TaskError } from '../lib/tasks.js';
 import { connect, status as signInStatus, setupStatusline, AccountError } from '../lib/accounts.js';
 
@@ -183,12 +181,6 @@ export function createServer() {
         let m;
         if (req.method === 'GET' && url.pathname === '/api/config') return json(res, 200, readConfigForUi());
         if (req.method === 'POST' && url.pathname === '/api/config/check-tools') return json(res, 200, checkTools());
-        if (req.method === 'POST' && url.pathname === '/api/telegram/test') {
-          const lines = []; const ok = await doctor(loadEnv(P.root), P.root, (l) => lines.push(l));
-          const running = !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_OWNER_ID);
-          if (ok && !running) lines.push('The bot is not running in this window yet: restart the Command Centre.');
-          return json(res, 200, { ok, lines });
-        }
         if (req.method === 'GET' && url.pathname === '/api/opencode') return json(res, 200, OC.status());
         if (req.method === 'POST' && url.pathname === '/api/opencode/install') return json(res, 200, OC.install());
         if (req.method === 'PUT' && url.pathname === '/api/opencode/model') { const b = await readBody(req); updateWorkerModel('opencode-free', b.model); return json(res, 200, { ok: true, model: b.model }); }

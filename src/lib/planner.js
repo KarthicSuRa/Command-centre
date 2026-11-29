@@ -8,7 +8,7 @@ import { P } from './paths.js';
 import { config } from './config.js';
 import { emit } from './events.js';
 
-export function writeInbox(text, source = 'telegram') {
+export function writeInbox(text, source = 'dashboard') {
   fs.mkdirSync(P.inbox, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const file = `${stamp}-${source}.md`;

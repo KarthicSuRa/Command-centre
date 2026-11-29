@@ -1,4 +1,4 @@
-// Command words, shared by Telegram and the dashboard's command box.
+// Command words, shared by the dashboard's command box and the cc CLI.
 // Pure: takes text, returns { text, buttons? }. No network here.
 import { listTasks, readTask, approveTask, dropTask, acceptTask, retryTask } from '../lib/tasks.js';
 import { capacity, updateState, reportUsage, readState } from '../lib/ledger.js';

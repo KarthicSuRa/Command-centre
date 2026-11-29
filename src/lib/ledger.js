@@ -1,6 +1,6 @@
 // Capacity ledger: when each pool resets, how much is left, what is queued for it.
 // Usage % comes from you (or a reporter script): `cc usage claude 40`, or "usage claude 40"
-// in Telegram. The system counts its own runs from the event log.
+// on the dashboard. The system counts its own runs from the event log.
 import fs from 'node:fs';
 import path from 'node:path';
 import { P } from './paths.js';

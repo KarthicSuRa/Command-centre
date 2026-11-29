@@ -5,7 +5,7 @@ work (Antigravity, Claude Code, OpenCode), and **nothing runs until you say go**
 the dashboard or the terminal.
 
 ```
- you (Telegram · dashboard · cc)  ──hint──▶  Opus planner (Claude Code + cc MCP)
+ you (dashboard · cc)          ──hint──▶  Opus planner (Claude Code + cc MCP)
         ▲   go / yes / drop                        │ proposes task cards
         │                                           ▼
    notifications  ◀── events ──  dispatcher ◀── tasks/ (proposed → approved by you)
@@ -22,7 +22,7 @@ the dashboard or the terminal.
 | `tasks/` + `approvals/` | Task files Opus writes; approvals only you can sign |
 | `src/mcp/server.js` | `cc` MCP server for the planner: read everything, **propose** tasks. No approve tool. |
 | `src/dispatcher/` | Runs approved tasks in git worktrees, with budgets, checks and a branch per task. Never pushes. |
-| `src/bot/` | Telegram bot: short commands and Go/Drop buttons; free text goes to Opus |
+| `src/bot/` | Command words shared by the dashboard and `cc`; free text goes to Opus |
 | `src/web/` | Dashboard PWA: board, task graph, capacity gauges, activity |
 | `config/` | Pools (reset clocks), workers (CLI commands), routing and budgets |
 | `.claude/` | Planner skill, reviewer and log-reader subagents, deny rules |
@@ -139,11 +139,8 @@ set HOME=%USERPROFILE%\.cc-homes\agy-a& set USERPROFILE=%USERPROFILE%\.cc-homes\
 
 - **Dashboard:** `tailscale serve --bg 7878` on the host, then open the Tailscale URL on your phone and
   "Add to Home Screen". Set `CC_WEB_TOKEN` in `.env` and open `/?token=...` once per device.
-- **Telegram:** create a bot with @BotFather, get your id from @userinfobot, and put both in `.env`
-  (see `.env.example`). Only your id is answered.
-  If the bot stays silent, run `node src/cli.js doctor` (or Settings → Test Telegram): it checks the file, token, ID and sends you a test message.
 - **Planner from the phone:** run `claude remote-control` in this folder and open the session in the
-  Claude app, or leave `planner.mode: headless` so Telegram hints start a one-shot Opus run
+  Claude app, or leave `planner.mode: headless` so dashboard hints start a one-shot Opus run
   (this uses your normal Claude Pro limits).
 
 ### 24/7 on the Oracle Always Free VM
@@ -191,4 +188,3 @@ bot commands and the dashboard API.
 
 - v0.2: `ccusage` reporter for Claude usage; per-pool usage history on the dashboard.
 - v0.3: reviewer subagent runs automatically on high-risk tasks before they reach you.
-- v0.4: voice notes in Telegram, transcribed on the host.
