@@ -23,5 +23,5 @@ export const P = {
 
 export function expandHome(p) {
   if (!p) return p;
-  return p.startsWith('~/') ? path.join(os.homedir(), p.slice(2)) : p;
+  return /^~[/\\]/.test(p) ? path.join(os.homedir(), p.slice(2)) : p;
 }

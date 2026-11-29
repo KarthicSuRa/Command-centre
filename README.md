@@ -65,6 +65,27 @@ npm link                        # optional: makes `cc` available everywhere
    `opencode run --help`). CLIs change often; only those arg lists need editing.
 4. **Run:** `node src/cli.js up`, then open http://127.0.0.1:7878.
 
+### Windows
+
+Use Command Prompt or PowerShell. `~` doesn't work in Command Prompt; use `%USERPROFILE%`.
+
+```bat
+cd %USERPROFILE%
+git clone https://github.com/KarthicSuRa/Command-centre.git command-centre
+cd command-centre
+npm install
+node src\cli.js init
+node src\cli.js up
+```
+
+Sign the Antigravity accounts in with a separate profile folder each:
+
+```bat
+set HOME=%USERPROFILE%\.cc-homes\agy-a& set USERPROFILE=%USERPROFILE%\.cc-homes\agy-a& agy
+```
+
+(Open a new window for each account, since that command changes the window's profile path.)
+
 ### Phone access
 
 - **Dashboard:** `tailscale serve --bg 7878` on the host, then open the Tailscale URL on your phone and

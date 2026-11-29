@@ -2,7 +2,9 @@
 // checks afterwards, result committed to a local branch. Never pushes or merges.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+// cross-spawn starts Windows .cmd shims (claude, agy, opencode via npm) and quotes args safely.
+import { spawn } from 'cross-spawn';
 import { P, expandHome } from '../lib/paths.js';
 import { config } from '../lib/config.js';
 import { getProject } from '../lib/projects.js';
@@ -72,6 +74,12 @@ function workerEnv(worker) {
     const home = expandHome(worker.home);
     fs.mkdirSync(home, { recursive: true });
     env.HOME = home;
+    // Windows CLIs read USERPROFILE / APPDATA rather than HOME.
+    if (process.platform === 'win32') {
+      env.USERPROFILE = home;
+      env.APPDATA = path.join(home, 'AppData', 'Roaming');
+      env.LOCALAPPDATA = path.join(home, 'AppData', 'Local');
+    }
   }
   env.CC_TASK = '1';
   return env;
@@ -164,7 +172,7 @@ export async function runTask(task) {
   // Free checks first: tests, lint, type checks from the project card.
   const checks = [];
   for (const c of project.checks || []) {
-    const r = await runProcess('sh', ['-c', c], { cwd: ws.cwd, env: workerEnv({}), logFile, minutes: 15 });
+    const r = await runProcess(process.platform === 'win32' ? 'cmd.exe' : 'sh', process.platform === 'win32' ? ['/d', '/s', '/c', c] : ['-c', c], { cwd: ws.cwd, env: workerEnv({}), logFile, minutes: 15 });
     checks.push({ cmd: c, ok: r.code === 0 });
   }
   run.checks = checks;

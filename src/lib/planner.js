@@ -2,7 +2,7 @@
 // start a one-shot `claude -p` planning run that can only use the cc MCP tools.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn } from 'cross-spawn';
 import { fileURLToPath } from 'node:url';
 import { P } from './paths.js';
 import { config } from './config.js';
