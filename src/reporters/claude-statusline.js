@@ -4,7 +4,21 @@
 // resets_at in Unix seconds). We record them in the Command Centre ledger and print a short status
 // line. Nothing here reads credentials or calls Anthropic: Claude Code hands us the numbers.
 // Docs: https://code.claude.com/docs/en/statusline
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { reportUsage } from '../lib/ledger.js';
+
+// If you kept your own status line, run it with the same input and show its output instead.
+function chained(raw) {
+  try {
+    const { command } = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', 'command-centre-statusline.json'), 'utf8'));
+    if (!command) return null;
+    const r = spawnSync(command, { input: raw, shell: true, encoding: 'utf8', timeout: 5000 });
+    return r.status === 0 ? r.stdout : null;
+  } catch { return null; }
+}
 
 const iso = (sec) => (sec ? new Date(Number(sec) * 1000).toISOString() : undefined);
 
@@ -27,6 +41,8 @@ process.stdin.on('end', () => {
       });
     } catch { /* never break the status line */ }
   }
+  const mine = chained(raw);
+  if (mine !== null) { process.stdout.write(mine); return; }
   const parts = [j.model?.display_name || 'Claude'];
   if (typeof five === 'number') parts.push(`5h ${Math.round(five)}%`);
   if (typeof week === 'number') parts.push(`week ${Math.round(week)}%`);

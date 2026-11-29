@@ -11,6 +11,7 @@ import { getProject } from '../lib/projects.js';
 import { setStatus } from '../lib/tasks.js';
 import { emit } from '../lib/events.js';
 import { claudeGuard } from '../lib/spend.js';
+import { resolveBin } from '../lib/bins.js';
 
 const SECRET_ENV = ['CC_APPROVAL_SECRET', 'CC_APPROVAL_KEY_FILE', 'TELEGRAM_BOT_TOKEN', 'CC_WEB_TOKEN'];
 
@@ -161,7 +162,7 @@ async function helper(name, prompt, { task, cwd, logFile, minutes }) {
   if (w.pool === 'claude') { const g = claudeGuard(); if (g.paused) return { skipped: g.reason }; }
   const vars = { prompt, turns: 8, model: w.model || '', task_id: task.id, worktree: cwd };
   const [cmd, ...args] = w.command.map((a) => fill(a, vars));
-  const res = await runProcess(cmd, args, { cwd, env: workerEnv(w), logFile, minutes });
+  const res = await runProcess(resolveBin(cmd), args, { cwd, env: workerEnv(w), logFile, minutes });
   const usage = usageOf(res.out, { task: task.id, pool: w.pool, worker: name, role: name });
   if (usage) emit('run_usage', usage);
   if (res.error || res.timedOut || res.code !== 0) return { skipped: res.error || (res.timedOut ? 'timed out' : `exit ${res.code}`) };
@@ -233,7 +234,7 @@ export async function runTask(task) {
     fs.writeFileSync(path.join(ws.runDir, `prompt-${attempt}.md`), prompt);
     const vars = { prompt, turns: task.budget.turns, model: task.model || worker.model || '', task_id: task.id, worktree: ws.cwd };
     const [cmd, ...args] = worker.command.map((a) => fill(a, vars));
-    const res = await runProcess(cmd, args, { cwd: ws.cwd, env: workerEnv(worker), logFile, minutes: task.budget.minutes });
+    const res = await runProcess(resolveBin(cmd), args, { cwd: ws.cwd, env: workerEnv(worker), logFile, minutes: task.budget.minutes });
     run.exit = res.code;
     const usage = usageOf(res.out, { task: task.id, pool: task.pool, worker: task.worker, role: 'worker', attempt });
     if (usage) emit('run_usage', usage);

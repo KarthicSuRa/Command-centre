@@ -644,21 +644,32 @@ function signInCmd(w) {
     : `HOME=${w.home} ${w.binary}`;
 }
 
-function guardNote() {
+// One note for Claude: live numbers when on, one button when off.
+function claudeUsageNote(cap) {
   const g = CFG.claude_guard || {};
-  const text = !g.live ? `Background Claude runs use your normal Pro limits. Turn on live usage so they can pause before the last ${g.reserve_pct ?? 30}% of your week.`
-    : g.paused ? `Background Claude runs are paused: ${g.reason}.`
-    : `Background Claude runs use your normal Pro limits and pause before the last ${g.reserve_pct}% of your week, so you always have Claude for yourself.`;
-  return `<div class="feed-note ${g.live && !g.paused ? 'ok' : ''}">${icon(g.paused ? 'alert' : 'shield')}<div>${esc(text)}</div></div>`;
+  if (!CFG.claude_statusline) {
+    return `<div class="feed-note" id="statusline-note">${icon('info')}<div><b>Live usage is off.</b> Turn it on so the dashboard sees your Claude limits and background runs pause before the last ${g.reserve_pct ?? 30}% of your week.
+      <p class="note-actions"><button type="button" class="btn sm primary" data-statusline>Turn on live usage</button></p></div></div>`;
+  }
+  const nums = cap.source === 'claude-code'
+    ? `${typeof cap.five_hour_pct === 'number' ? `5-hour ${Math.round(cap.five_hour_pct)}%, ` : ''}week ${Math.round(cap.used_pct)}% used, updated ${ago(cap.reported_at)}.`
+    : 'On. Numbers appear after you next use Claude Code (they come from its status line).';
+  return `<div class="feed-note ${g.paused ? '' : 'ok'}">${icon(g.paused ? 'alert' : 'checkCircle')}<div><b>Live usage:</b> ${esc(nums)}
+    ${g.paused ? `<br>Background runs are paused: ${esc(g.reason)}.` : `<br><span class="sub">Background runs pause before the last ${g.reserve_pct}% of your week.</span>`}</div></div>`;
 }
 
 // Sign-in state from /api/accounts, filled in after the page renders.
 let ACCTS = null;
 function connectBlock(id, label) {
   const st = ACCTS?.find((a) => a.id === id);
-  const state = !st ? ['info', 'Checking sign-in…'] : st.signed_in === true ? ['checkCircle', `Signed in${st.last_ok ? `, last worked ${ago(st.last_ok)}` : ''}.`] : st.signed_in === false ? ['alert', st.detail || 'Not signed in yet.'] : ['info', st.detail || 'Couldn’t confirm sign-in.'];
-  return `<div class="connect" data-acct="${esc(id)}" data-label="${esc(label)}"><span class="connect-state">${icon(state[0])}${esc(state[1])}</span>
-    <span class="connect-actions"><button type="button" class="btn sm primary" data-connect="${esc(id)}">${st?.signed_in ? 'Sign in again' : `Connect ${esc(label)}`}</button><button type="button" class="btn sm ghost" data-recheck>Check sign-in</button></span></div>`;
+  if (st?.signed_in === true) {
+    return `<div class="connect done" data-acct="${esc(id)}" data-label="${esc(label)}"><span class="connect-state">${icon('checkCircle')}Signed in${st.last_ok ? `, last run ${ago(st.last_ok)}` : ''}.</span>
+      <button type="button" class="linkish" data-connect="${esc(id)}">Switch account</button></div>`;
+  }
+  const text = !st ? 'Checking sign-in…' : st.detail || (st.signed_in === false ? 'Not signed in yet.' : 'Signed in once; confirmed after its first run.');
+  const btn = st?.missing ? `Install and connect` : `Connect ${label}`;
+  return `<div class="connect" data-acct="${esc(id)}" data-label="${esc(label)}"><span class="connect-state">${icon(st?.signed_in === false ? 'alert' : 'info')}${esc(text)}</span>
+    ${!st ? '' : st.signed_in === null ? `<button type="button" class="linkish" data-connect="${esc(id)}">Sign in again</button>` : `<button type="button" class="btn sm primary" data-connect="${esc(id)}">${esc(btn)}</button>`}</div>`;
 }
 
 function poolForm(p) {
@@ -669,11 +680,7 @@ function poolForm(p) {
   const reset = p.weekly_reset
     ? `<label>Weekly reset<span class="pair"><select name="day">${DAYS.map(([v, l]) => opt(v, l, p.weekly_reset.day)).join('')}</select><input name="time" type="time" value="${esc(p.weekly_reset.time)}"></span></label>`
     : `<label>Reset<span class="ro">${p.monthly_reset_day ? `Monthly, on day ${p.monthly_reset_day}` : 'No reset window'}</span></label>`;
-  const feed = isClaude
-    ? `<div class="feed-note ${CFG.claude_statusline ? 'ok' : ''}">${icon(CFG.claude_statusline ? 'checkCircle' : 'info')}<div><b>${CFG.claude_statusline ? 'Live usage is on.' : 'Turn on live usage.'}</b> ${CFG.claude_statusline
-        ? `Claude Code reports your 5-hour and weekly usage here whenever you use it${cap.source === 'claude-code' ? ` (last update ${ago(cap.reported_at)})` : ''}.`
-        : 'Claude Code can hand its own usage numbers to the dashboard through its official status line.'}
-        ${CFG.claude_statusline ? '' : `<p style="margin-top:8px"><button type="button" class="btn sm soft" data-statusline>Turn on live usage</button></p>`}</div></div>${guardNote()}${connectBlock('claude', 'Claude')}`
+  const feed = isClaude ? `${claudeUsageNote(cap)}${connectBlock('claude', 'Claude')}`
     : p.id.startsWith('antigravity') ? `<div class="feed-note">${icon('info')}<div><b>Usage is typed in.</b> Google offers no official way for other apps to read Antigravity quota, and the tools that do it reuse your login, which Google's terms forbid. Glance at <code>/usage</code> in Antigravity and record it here:
         <span class="inline-usage" data-usage="${esc(p.id)}"><button type="button" class="set-usage" data-set-usage="${esc(p.id)}">${cap.used_pct === null || cap.used_pct === undefined ? 'Set usage' : `Update usage (${nf.format(cap.used_pct)}% used)`}</button></span>
         </div></div>${w ? `${connectBlock(w.name, p.label)}<details class="sub manual"><summary>Signing in over SSH instead?</summary><div class="cmdline"><code>${esc(signInCmd(w))}</code>${copyBtn(signInCmd(w))}</div></details>` : ''}`
@@ -751,6 +758,14 @@ function renderSettings() {
 async function loadSettings() {
   try { CFG = await api('/api/config'); if (view() === 'settings') renderSettings(); } catch (e) { say(e.message, 'warn'); }
   loadAccounts();
+}
+
+// After Connect, re-check every 10 s for 3 minutes so the page flips to "Signed in" by itself.
+let watchTimer = null;
+function watchAccounts() {
+  clearInterval(watchTimer);
+  let n = 0;
+  watchTimer = setInterval(() => { if (++n > 18 || view() !== 'settings') clearInterval(watchTimer); else loadAccounts(); }, 10000);
 }
 
 // Sign-in checks take a few seconds (they ask claude), so they fill in after the page shows.
@@ -893,14 +908,21 @@ document.addEventListener('click', async (ev) => {
   const cn = ev.target.closest('[data-connect]');
   if (cn) {
     cn.disabled = true;
-    try { const r = await api(`/api/accounts/${cn.dataset.connect}/connect`, { method: 'POST' }); say(r.message, 'ok'); } catch (e) { say(e.message, 'warn'); }
+    try { const r = await api(`/api/accounts/${cn.dataset.connect}/connect`, { method: 'POST' }); say(r.message, 'ok'); watchAccounts(); } catch (e) { say(e.message, 'warn'); }
     cn.disabled = false; return;
   }
-  if (ev.target.closest('[data-recheck]')) { await loadAccounts(); say('Sign-in checked.', 'ok'); return; }
   const sl = ev.target.closest('[data-statusline]');
   if (sl) {
     sl.disabled = true;
-    try { const r = await api('/api/setup/statusline', { method: 'POST' }); say(r.message, 'ok'); CFG = await api('/api/config'); renderSettings(); } catch (e) { say(e.message, 'warn'); sl.disabled = false; }
+    try {
+      const r = await api('/api/setup/statusline', { method: 'POST', body: JSON.stringify({ keep_mine: sl.dataset.statusline === 'keep' }) });
+      say(r.message, 'ok'); CFG = await api('/api/config'); renderSettings(); loadAccounts();
+    } catch (e) {
+      sl.disabled = false;
+      if (/own Claude status line/.test(e.message)) {
+        $('#statusline-note .note-actions').innerHTML = `<span class="sub">You already have your own Claude status line. Keep it as it is and add usage reporting alongside?</span> <button type="button" class="btn sm primary" data-statusline="keep">Keep mine and turn on</button>`;
+      } else say(e.message, 'warn');
+    }
     return;
   }
   if (ev.target.closest('[data-check-tools]')) {

@@ -15,6 +15,7 @@ import { handle } from '../bot/commands.js';
 import { spawnSync } from 'cross-spawn';
 import { readConfigForUi, updatePool, updateProject, createProject, updateSettings, ConfigError } from '../lib/configedit.js';
 import { expandHome } from '../lib/paths.js';
+import { resolveBin } from '../lib/bins.js';
 import { connect, status as signInStatus, setupStatusline, AccountError } from '../lib/accounts.js';
 
 // Is each CLI installed on this machine? Runs only `<tool> --version`: no prompts, no quota used.
@@ -22,7 +23,7 @@ function checkTools() {
   const cfg = config();
   const bins = [...new Set(Object.values(cfg.workers).map((w) => w.command?.[0]).filter(Boolean))];
   const tools = bins.map((bin) => {
-    const r = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 8000 });
+    const r = spawnSync(resolveBin(bin), ['--version'], { encoding: 'utf8', timeout: 8000 });
     if (r.error) return { bin, found: false, error: r.error.code === 'ENOENT' ? 'not installed or not on PATH' : r.error.message };
     return { bin, found: r.status === 0, version: (r.stdout || r.stderr || '').trim().split('\n')[0].slice(0, 80) };
   });
@@ -179,7 +180,10 @@ export function createServer() {
         if (req.method === 'POST' && url.pathname === '/api/config/check-tools') return json(res, 200, checkTools());
         if (req.method === 'GET' && url.pathname === '/api/accounts') return json(res, 200, { accounts: signInStatus() });
         if (req.method === 'POST' && (m = /^\/api\/accounts\/([\w-]+)\/connect$/.exec(url.pathname))) return json(res, 200, connect(m[1]));
-        if (req.method === 'POST' && url.pathname === '/api/setup/statusline') return json(res, 200, setupStatusline());
+        if (req.method === 'POST' && url.pathname === '/api/setup/statusline') {
+          const body = await readBody(req).catch(() => ({}));
+          try { return json(res, 200, setupStatusline({ keepMine: !!body?.keep_mine })); } catch (e) { if (e.code === 'HAS_OWN') return json(res, 409, { error: e.message, code: 'HAS_OWN' }); throw e; }
+        }
         if (req.method === 'PUT' && (m = /^\/api\/config\/pool\/([\w-]+)$/.exec(url.pathname))) return json(res, 200, { ok: true, pool: updatePool(m[1], await readBody(req)) });
         if (req.method === 'PUT' && (m = /^\/api\/config\/project\/([a-z0-9-]+)$/.exec(url.pathname))) return json(res, 200, { ok: true, project: updateProject(m[1], await readBody(req)) });
         if (req.method === 'POST' && url.pathname === '/api/config/project') return json(res, 200, { ok: true, project: createProject(await readBody(req)) });

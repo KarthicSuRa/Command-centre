@@ -37,4 +37,18 @@ test('live usage button writes the status line once and leaves a custom one alon
   fs.writeFileSync(file, JSON.stringify({ statusLine: { type: 'command', command: 'my-own.sh' } }));
   assert.throws(() => A.setupStatusline(), /own Claude status line/);
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).statusLine.command, 'my-own.sh');
+  // "Keep mine and turn on": ours records usage, then shows yours.
+  fs.writeFileSync(file, JSON.stringify({ statusLine: { type: 'command', command: 'echo MINE' } }));
+  assert.ok(A.setupStatusline({ keepMine: true }).ok);
+  assert.equal(JSON.parse(fs.readFileSync(A.CHAIN_FILE(), 'utf8')).command, 'echo MINE');
+});
+
+test('chained status line records usage and prints your own line', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/reporters/claude-statusline.js');
+  const input = JSON.stringify({ rate_limits: { seven_day: { used_percentage: 33, resets_at: Math.floor(Date.now() / 1000) + 86400 } } });
+  const out = execFileSync(process.execPath, [script], { input, env: { ...process.env }, encoding: 'utf8' });
+  assert.equal(out.trim(), 'MINE');
+  assert.equal(L.capacity().find((p) => p.id === 'claude').used_pct, 33);
 });

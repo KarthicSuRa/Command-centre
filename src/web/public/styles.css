@@ -453,3 +453,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 details.manual { margin-top:8px; }
 details.manual summary { cursor:pointer; font-size:13px; }
 @media (max-width: 560px) { .connect-actions { width:100%; } .connect-actions .btn { flex:1; } }
+
+.connect.done { background:transparent; border-color:transparent; padding:4px 2px; }
+.linkish { background:none; border:0; padding:4px 6px; color:var(--muted); font:inherit; font-size:13px; cursor:pointer; border-radius:8px; }
+.linkish:hover { color:var(--brand); background:var(--brand-soft); }
+.linkish:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+.note-actions { margin-top:8px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
