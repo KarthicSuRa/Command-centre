@@ -141,6 +141,7 @@ set HOME=%USERPROFILE%\.cc-homes\agy-a& set USERPROFILE=%USERPROFILE%\.cc-homes\
   "Add to Home Screen". Set `CC_WEB_TOKEN` in `.env` and open `/?token=...` once per device.
 - **Telegram:** create a bot with @BotFather, get your id from @userinfobot, and put both in `.env`
   (see `.env.example`). Only your id is answered.
+  If the bot stays silent, run `node src/cli.js doctor` (or Settings → Test Telegram): it checks the file, token, ID and sends you a test message.
 - **Planner from the phone:** run `claude remote-control` in this folder and open the session in the
   Claude app, or leave `planner.mode: headless` so Telegram hints start a one-shot Opus run
   (this uses your normal Claude Pro limits).

@@ -28,19 +28,18 @@ Next:
   4. Optional: TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID in .env for the phone bot`);
 }
 
-function loadDotEnv() {
-  const f = path.join(P.root, '.env');
-  if (!fs.existsSync(f)) return;
-  for (const line of fs.readFileSync(f, 'utf8').split('\n')) {
-    const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(line);
-    if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
-  }
-}
-
-loadDotEnv();
+const { loadEnv } = await import('./lib/dotenv.js');
+const envReport = loadEnv(P.root);
+for (const w of envReport.warnings) console.log(`[env] ${w}`);
 
 switch (cmd) {
   case 'init': init(); break;
+  case 'doctor': {
+    const { doctor } = await import('./bot/doctor.js');
+    const ok = await doctor(envReport, P.root, (s) => console.log(s));
+    process.exitCode = ok ? 0 : 1;
+    break;
+  }
   case 'setup': {
     if (rest[0] !== 'claude-statusline') { console.log('Usage: cc setup claude-statusline'); break; }
     const { setupStatusline } = await import('./lib/accounts.js');
@@ -62,11 +61,11 @@ switch (cmd) {
     (await import('./web/server.js')).startWeb();
     (await import('./dispatcher/index.js')).loop();
     if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_OWNER_ID) (await import('./bot/telegram.js')).startBot();
-    else console.log('[bot] not configured; skipping (dashboard and cli still work)');
+    else console.log(`[bot] not configured: ${envReport.file ? `${envReport.file} has no ${['TELEGRAM_BOT_TOKEN', 'TELEGRAM_OWNER_ID'].filter((k) => !process.env[k]).join(' or ')}` : `no .env file in ${P.root}`}. Run: node src/cli.js doctor`);
     break;
   }
   case undefined: case '-h': case '--help':
-    console.log('Usage: cc init | up | setup claude-statusline | demo [clear] | dispatch | web | bot | mcp | <command words, e.g. "status", "go 12", "plan: ...">');
+    console.log('Usage: cc init | up | doctor | setup claude-statusline | demo [clear] | dispatch | web | bot | mcp | <command words, e.g. "status", "go 12", "plan: ...">');
     break;
   default: {
     const { handle } = await import('./bot/commands.js');

@@ -783,7 +783,8 @@ function renderSettings() {
         <section class="card"><div class="card-head"><h2>${icon('terminal')}Tools on this machine</h2><button type="button" class="btn sm soft" data-check-tools>Check now</button></div><div class="card-body" id="tools-out"><p class="sub">Checks that claude, agy and opencode are installed. Runs only <code>--version</code>: no quota used.</p></div></section>
         <section class="card"><div class="card-head"><h2>${icon('phone')}Phone and security</h2></div><div class="card-body">
           <ul class="checks">
-            <li>${icon(CFG.phone.telegram ? 'checkCircle' : 'info')}<span>${CFG.phone.telegram ? 'Telegram bot is on.' : 'Telegram bot is off. Add TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID to the .env file, then restart.'}</span></li>
+            <li>${icon(CFG.phone.telegram ? 'checkCircle' : 'info')}<span>${CFG.phone.telegram ? 'Telegram bot is on.' : 'Telegram bot is off. Add TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID to the .env file, then restart.'} <button type="button" class="linkish" data-tg-test>Test Telegram</button></span></li>
+            <li id="tg-out" class="steps" hidden></li>
             <li>${icon(CFG.phone.web_token ? 'checkCircle' : 'info')}<span>${CFG.phone.web_token ? 'Dashboard sign-in token is set.' : 'No dashboard token. Fine on this machine only; set CC_WEB_TOKEN in .env before opening it to your phone.'}</span></li>
             <li>${icon('shield')}<span>Secrets live only in <code>.env</code> on this machine. This page never shows or stores them.</span></li>
           </ul></div></section>
@@ -955,6 +956,12 @@ document.addEventListener('click', async (ev) => {
     return;
   }
   if (ev.target.closest('[data-oc-check]')) { OCS = null; $('#opencode-note').innerHTML = opencodeBody(); await loadOpenCode(); return; }
+  const tg = ev.target.closest('[data-tg-test]');
+  if (tg) {
+    const out = $('#tg-out'); out.hidden = false; out.textContent = 'Checking…'; tg.disabled = true;
+    try { const r = await api('/api/telegram/test', { method: 'POST' }); out.innerHTML = r.lines.map((l) => esc(l)).join('<br>'); } catch (e) { out.textContent = e.message; }
+    tg.disabled = false; return;
+  }
   const tr = ev.target.closest('[data-oc-try]');
   if (tr) {
     const model = $('[data-oc-model]')?.value;

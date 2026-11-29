@@ -4,3 +4,5 @@ worktrees/
 .env
 ledger/state.json
 .mcp.json
+.env.*
+env.txt

@@ -4,6 +4,7 @@ import { handle, card, buttonsFor } from './commands.js';
 import { readTask } from '../lib/tasks.js';
 import { after } from '../lib/events.js';
 import { readState, updateState } from '../lib/ledger.js';
+import { explain } from './doctor.js';
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const OWNER = String(process.env.TELEGRAM_OWNER_ID || '');
@@ -75,7 +76,7 @@ async function poller() {
         }
       }
     } catch (e) {
-      console.error('[bot] poll', e.message);
+      console.error('[bot] poll', e.message, explain(e.message) ? `\n[bot] → ${explain(e.message)}` : '');
       await new Promise((r) => setTimeout(r, 5000));
     }
   }
@@ -86,6 +87,15 @@ export async function startBot() {
     console.error('[bot] set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID (see README)');
     process.exit(1);
   }
-  console.log('[bot] listening');
+  try {
+    const me = await call('getMe', {});
+    await call('deleteWebhook', {}).catch(() => {});
+    await send('Command Centre is online. Send /start for commands.');
+    console.log(`[bot] @${me.username} online; sent you a hello`);
+  } catch (e) {
+    console.error(`[bot] ${e.message}`);
+    const fix = explain(e.message);
+    console.error(`[bot] → ${fix || 'Run: node src/cli.js doctor'}`);
+  }
   await Promise.all([poller(), notifier()]);
 }

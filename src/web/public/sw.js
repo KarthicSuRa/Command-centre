@@ -1,10 +1,10 @@
 // App-shell cache so the PWA opens instantly; data always comes live from /api.
 const SHELL = ['/', '/styles.css', '/app.js', '/icon.svg', '/manifest.webmanifest',
   ...[400, 500, 600, 700, 800].map((w) => `/fonts/plus-jakarta-sans-latin-${w}-normal.woff2`)];
-self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open('cc-v7').then((c) => c.addAll(SHELL))); });
+self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open('cc-v8').then((c) => c.addAll(SHELL))); });
 // Drop old caches and take over open tabs straight away.
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys()
-  .then((keys) => Promise.all(keys.filter((k) => k !== 'cc-v7').map((k) => caches.delete(k))))
+  .then((keys) => Promise.all(keys.filter((k) => k !== 'cc-v8').map((k) => caches.delete(k))))
   .then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
