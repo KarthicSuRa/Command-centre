@@ -13,9 +13,12 @@ import { capacity, readState } from '../lib/ledger.js';
 import { recent, readAll, after } from '../lib/events.js';
 import { handle } from '../bot/commands.js';
 import { spawnSync } from 'cross-spawn';
-import { readConfigForUi, updatePool, updateProject, createProject, updateSettings, ConfigError } from '../lib/configedit.js';
+import { readConfigForUi, updatePool, updateProject, createProject, updateSettings, updateWorkerModel, ConfigError } from '../lib/configedit.js';
 import { expandHome } from '../lib/paths.js';
 import { resolveBin } from '../lib/bins.js';
+import { connectProject, ideStatus } from '../dispatcher/ide.js';
+import * as OC from '../lib/opencode.js';
+import { TaskError } from '../lib/tasks.js';
 import { connect, status as signInStatus, setupStatusline, AccountError } from '../lib/accounts.js';
 
 // Is each CLI installed on this machine? Runs only `<tool> --version`: no prompts, no quota used.
@@ -178,6 +181,12 @@ export function createServer() {
         let m;
         if (req.method === 'GET' && url.pathname === '/api/config') return json(res, 200, readConfigForUi());
         if (req.method === 'POST' && url.pathname === '/api/config/check-tools') return json(res, 200, checkTools());
+        if (req.method === 'GET' && url.pathname === '/api/opencode') return json(res, 200, OC.status());
+        if (req.method === 'POST' && url.pathname === '/api/opencode/install') return json(res, 200, OC.install());
+        if (req.method === 'PUT' && url.pathname === '/api/opencode/model') { const b = await readBody(req); updateWorkerModel('opencode-free', b.model); return json(res, 200, { ok: true, model: b.model }); }
+        if (req.method === 'POST' && url.pathname === '/api/opencode/try') { const b = await readBody(req); return json(res, 200, await OC.tryModel(String(b.model || config().workers['opencode-free']?.model))); }
+        if (req.method === 'GET' && url.pathname === '/api/ide') return json(res, 200, { windows: ideStatus() });
+        if (req.method === 'POST' && (m = /^\/api\/ide\/connect\/([a-z0-9-]+)$/.exec(url.pathname))) return json(res, 200, connectProject(m[1], path.resolve(PUBLIC, '..', '..', 'cli.js')));
         if (req.method === 'GET' && url.pathname === '/api/accounts') return json(res, 200, { accounts: signInStatus() });
         if (req.method === 'POST' && (m = /^\/api\/accounts\/([\w-]+)\/connect$/.exec(url.pathname))) return json(res, 200, connect(m[1]));
         if (req.method === 'POST' && url.pathname === '/api/setup/statusline') {
@@ -199,7 +208,7 @@ export function createServer() {
         }
         return json(res, 404, { error: 'not found' });
       } catch (e) {
-        return json(res, (e instanceof ConfigError || e instanceof AccountError) ? 400 : 500, { error: e.message });
+        return json(res, (e instanceof ConfigError || e instanceof AccountError || e instanceof TaskError || e instanceof OC.OpenCodeError) ? 400 : 500, { error: e.message });
       }
     }
     // Static files (the PWA shell is public; all data sits behind the API check).

@@ -6,7 +6,7 @@ data_class: own
 repo: ""            # absolute path to the local git repo, e.g. /home/karthic/code/command-centre
 works_in: Antigravity IDE
 google_account: ""  # A, B or C: the account this workspace already uses
-default_worker: antigravity-b
+default_worker: antigravity-a
 checks: []          # commands run in the worktree after each task, e.g. ["npm test", "npm run lint"]
 next_milestone: ""
 ---

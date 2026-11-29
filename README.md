@@ -91,6 +91,27 @@ npm link                        # optional: makes `cc` available everywhere
    end dates, projects, repo paths, Google accounts, review and fix settings) can also be changed
    on the dashboard's **Settings** page.
 
+### Three Google accounts
+
+Antigravity keeps one login per Windows user, so only **account A** runs automatically (through
+`agy`). **Accounts B and C** each work in their own Antigravity IDE window:
+
+1. Copy your Antigravity IDE shortcut, and in **Properties → Target** add
+   `--user-data-dir="%USERPROFILE%\.ag-profiles\B"` (or `C`). Open it and sign in with that account.
+2. In **Settings → Projects**, set each project's Google account. Projects on B or C get an
+   **Add to IDE B/C** button: it writes `.agents/mcp_config.json` in that repo (kept out of git) so
+   the IDE agent can reach its queue.
+3. Open the project in that window and tell the agent: *work through my Command Centre queue*.
+   It takes each approved task, works on branch `cc/Tn`, commits and reports back; checks and the
+   Sonnet review then run as usual, and a requested fix goes back to the same window.
+
+Each account works only on its own projects, in a session you start.
+
+### OpenCode
+
+Settings → OpenCode: **Install OpenCode** (npm), pick a free model (the list is read live, with
+each model's data policy), and **Try it**. Free models only ever touch your own projects.
+
 See `docs/COMPLIANCE.md` for how each Anthropic and Google rule is respected.
 
 ### Windows

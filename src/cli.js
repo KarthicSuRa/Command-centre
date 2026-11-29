@@ -54,6 +54,7 @@ switch (cmd) {
     break;
   }
   case 'mcp': await import('./mcp/server.js'); break;
+  case 'mcp-ide': process.argv.splice(2, 1); await import('./mcp/ide.js'); break;
   case 'dispatch': (await import('./dispatcher/index.js')).loop(); break;
   case 'web': (await import('./web/server.js')).startWeb(); break;
   case 'bot': await (await import('./bot/telegram.js')).startBot(); break;

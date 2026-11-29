@@ -5,12 +5,13 @@ import { capacity, readState, updateState } from '../lib/ledger.js';
 import { emit, readAll } from '../lib/events.js';
 import { runTask } from './runner.js';
 import { claudePaused } from '../lib/spend.js';
+import { isIde, handOff, finishReported } from './ide.js';
 
 const active = new Map(); // task id -> promise
 
 export function recoverOrphans() {
   for (const t of listTasks({ status: 'running' })) {
-    if (!active.has(t.id) && t.proposed_by !== 'demo') setStatus(t.id, 'failed', { note: 'dispatcher restarted during the run; retry when ready' });
+    if (!active.has(t.id) && t.proposed_by !== 'demo' && t.run?.mode !== 'ide') setStatus(t.id, 'failed', { note: 'dispatcher restarted during the run; retry when ready' });
   }
 }
 
@@ -25,10 +26,13 @@ export function pickNext(now = new Date()) {
   const lastStart = {};
   for (const e of readAll()) if (e.type === 'run_started') lastStart[e.pool] = e.ts;
   const cfgPools = config().pools;
+  const cfgWorkers = config().workers;
   const running = {};
-  for (const t of listTasks({ status: 'running' }).filter((x) => x.proposed_by !== 'demo')) running[t.pool] = (running[t.pool] || 0) + 1;
+  for (const t of listTasks({ status: 'running' }).filter((x) => x.proposed_by !== 'demo' && x.run?.mode !== 'ide')) running[t.pool] = (running[t.pool] || 0) + 1;
   const picks = [];
   for (const t of ready) {
+    // IDE tasks just join that window's queue; you decide when the window works on them.
+    if (cfgWorkers[t.worker]?.kind === 'ide') { picks.push(t); continue; }
     const cap = pools[t.pool]?.max_parallel ?? 1;
     const gap = (cfgPools[t.pool]?.min_gap_seconds || 0) * 1000;
     if (gap && lastStart[t.pool] && now - new Date(lastStart[t.pool]) < gap) continue;
@@ -63,10 +67,15 @@ export async function tick() {
   if (readState().paused) return [];
   const started = [];
   for (const t of pickNext()) {
+    if (isIde(t.worker)) { handOff(t); started.push(t.id); continue; } // waits for its IDE window
     const p = runTask(t).catch((e) => setStatus(t.id, 'failed', { note: `dispatcher error: ${e.message}` }))
       .finally(() => active.delete(t.id));
     active.set(t.id, p);
     started.push(t.id);
+  }
+  if (!active.has('ide-finish')) {
+    const f = finishReported().finally(() => active.delete('ide-finish'));
+    active.set('ide-finish', f);
   }
   nudges();
   return started;

@@ -29,7 +29,7 @@ test('projects: edit, guard data class, and add', () => {
   assert.deepEqual(p.checks, ['npm test']);
   assert.throws(() => C.updateProject('mcm-ecommerce', { default_worker: 'opencode-free' }), /isn't allowed on client/);
   assert.throws(() => C.updateProject('pulse-support-360', { repo: 'relative/path' }), /full path/);
-  const n = C.createProject({ name: 'Swisscom AI assessment', data_class: 'own', default_worker: 'antigravity-c' });
+  const n = C.createProject({ name: 'Swisscom AI assessment', data_class: 'own', default_worker: 'ide-c' });
   assert.equal(n.slug, 'swisscom-ai-assessment');
   assert.ok(getProject('swisscom-ai-assessment'));
 });

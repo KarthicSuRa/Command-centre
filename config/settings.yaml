@@ -3,12 +3,20 @@
 routing:
   plan:       claude-opus-review
   implement:  antigravity-a
-  read:       antigravity-b
+  read:       antigravity-a
   boilerplate: opencode-free
   test:       opencode-free
   review:     claude-sonnet
   research:   human
   media:      human
+
+# Which worker does Antigravity work for each Google account. A project's google_account
+# (A, B or C) sends its Antigravity tasks here: A runs automatically through agy,
+# B and C wait for their own IDE window to pick them up.
+google_accounts:
+  A: antigravity-a
+  B: ide-b
+  C: ide-c
 
 # When the default isn't allowed for a project's data class (free models on client
 # code), use this instead of refusing the task. Haiku is the cheap, allowed choice.

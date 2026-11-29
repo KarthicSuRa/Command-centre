@@ -46,15 +46,27 @@ paste a code back) is left to a terminal: relaying it through the dashboard woul
 credentials. **Check sign-in** only asks `claude auth status` for yes/no and, for Antigravity,
 looks for a successful run.
 
-**Three Google accounts:** Antigravity stores its login in the OS keyring (Windows Credential
+**Three Google accounts (superseded, see below):** Antigravity stores its login in the OS keyring (Windows Credential
 Manager). Each account runs with its own profile folder, but if the keyring entry is shared, all
 three would end up on the last account you signed in. After connecting A, B and C, run one small
 task on each and check its account in `/usage`. If they collapse into one, the official fix is a
 separate Windows user per Google account (or signing out and back in between accounts).
 
+## Three Google accounts: how they're used
+
+| Guidance (Google forum replies; none carry a staff badge) | How the Command Centre complies |
+| --- | --- |
+| Switching between two active, paid accounts you own to manage token usage is not a ToS violation. ([thread](https://discuss.ai.google.dev/t/there-are-problems-if-i-get-the-google-ai-pro-subscription-on-my-secondary-google-account/174002)) | All three accounts are yours and paid. |
+| An orchestrator cycling several Pro accounts to get around quota, pool capacity or spread tasks is not allowed; automated multiplexing risks suspension. ([thread](https://discuss.ai.google.dev/t/one-person-several-paid-google-ai-pro-accounts-may-a-local-orchestrator-use-them-with-the-official-agy-cli/185460)) | No rotation and no automated driving of B or C. Only account A runs headless. B and C work in Google's own IDE, in sessions you start, each on a fixed set of its own projects; their agent pulls an approved task over MCP (a documented IDE feature). A project never moves to another account because one ran out. |
+
+Separate IDE windows use the IDE's `--user-data-dir` option; no third-party account switcher, no
+keyring edits, nothing reads Google tokens.
+
 ## OpenCode free models
 
-Some free Zen models may use your data to improve the model during the free period. Projects
+Some free Zen models may use your data to improve the model during the free period; others are
+zero-retention. Settings shows each model's policy (from opencode.ai/docs/zen) and defaults to a
+zero-retention one. Projects
 marked `client` can never use `opencode-free`; routine client work falls back to Claude Haiku.
 OpenCode is never signed in with your Claude or Google accounts (also prohibited by both vendors).
 

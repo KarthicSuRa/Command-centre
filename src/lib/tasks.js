@@ -89,6 +89,13 @@ function resolveAndValidate(input, existing) {
   const dc = project.data_class || 'own';
   let worker = t.worker || cfg.routing?.[t.type] || project.default_worker;
   let routedNote;
+  // Antigravity work goes to the project's own Google account (A: agy, B/C: their IDE window).
+  const acct = cfg.google_accounts?.[String(project.google_account || '').toUpperCase()];
+  const isAntigravity = (n) => cfg.workers[n]?.kind === 'ide' || String(cfg.workers[n]?.command?.[0] || '') === 'agy';
+  if (acct && cfg.workers[acct] && isAntigravity(worker) && worker !== acct) {
+    if (t.worker) routedNote = `moved to ${acct}: ${project.name} uses Google account ${String(project.google_account).toUpperCase()}`;
+    worker = acct;
+  }
   const allowed = (name) => (cfg.workers[name]?.data_classes || []).includes(dc);
   // Default not allowed here (e.g. free models on client code)? Fall back instead of refusing.
   if (!t.worker && cfg.workers[worker] && !allowed(worker) && cfg.routing_fallback?.[t.type] && allowed(cfg.routing_fallback[t.type])) {

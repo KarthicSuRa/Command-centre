@@ -39,7 +39,8 @@ export function readConfigForUi() {
     timezone: cfg.timezone,
     owner: cfg.web?.owner || '',
     pools: Object.entries(cfg.pools).map(([id, p]) => ({ id, ...p })),
-    workers: Object.entries(cfg.workers).map(([name, w]) => ({ name, pool: w.pool, model: w.model || null, data_classes: w.data_classes, home: w.home || null, binary: w.command?.[0] || null })),
+    workers: Object.entries(cfg.workers).map(([name, w]) => ({ name, pool: w.pool, model: w.model || null, data_classes: w.data_classes, home: w.home || null, binary: w.command?.[0] || null, kind: w.kind || 'cli', account: w.account || null })),
+    google_accounts: cfg.google_accounts || {},
     projects: listProjects().map(({ notes, ...p }) => p),
     routing: cfg.routing, routing_fallback: cfg.routing_fallback || {},
     loop: cfg.loop || {}, planner: cfg.planner || {}, budgets: cfg.budgets || {},
@@ -77,6 +78,14 @@ export function updatePool(id, body) {
     if (body.min_gap_seconds !== undefined) doc.setIn(['pools', id, 'min_gap_seconds'], int(body.min_gap_seconds, 0, 3600, 'Gap between runs'));
   });
   return config().pools[id];
+}
+
+export function updateWorkerModel(name, model) {
+  const w = config().workers[name];
+  if (!w) throw new ConfigError(`Unknown worker "${name}".`);
+  if (!/^[\w.\-/:]{3,100}$/.test(String(model || ''))) throw new ConfigError('Pick a model from the list.');
+  editYaml('workers.yaml', (doc) => doc.setIn(['workers', name, 'model'], String(model)));
+  return config().workers[name];
 }
 
 const PROJECT_FIELDS = ['name', 'status', 'priority', 'data_class', 'repo', 'works_in', 'google_account', 'default_worker', 'checks', 'next_milestone'];

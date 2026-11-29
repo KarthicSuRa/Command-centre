@@ -40,6 +40,7 @@ const P = {
   graph: '<circle cx="5" cy="6" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path d="M7.5 6.5 16.5 11M7.5 17.5l9-5"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+  layers: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>',
   shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>',
   coins: '<ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7M9 15v3c0 1.7 2.7 3 6 3s6-1.3 6-3v-5c0-1.6-2.4-2.9-5.5-3"/>',
@@ -66,8 +67,8 @@ const laneOf = (s) => (s === 'needs_input' || s === 'failed' ? 'running' : s);
 const AGENTS = {
   claude: { short: 'CP', color: '#f97316', name: 'Claude Pro', role: 'Planner and hard problems' },
   'antigravity-a': { short: 'A', color: '#4f6bff', name: 'Antigravity A', role: 'Main coder' },
-  'antigravity-b': { short: 'B', color: '#8b5cf6', name: 'Antigravity B', role: 'Coder and big reads' },
-  'antigravity-c': { short: 'C', color: '#06b6d4', name: 'Antigravity C', role: 'Research and coding' },
+  'antigravity-b': { short: 'B', color: '#8b5cf6', name: 'Antigravity B', role: 'Coder in IDE window B' },
+  'antigravity-c': { short: 'C', color: '#06b6d4', name: 'Antigravity C', role: 'Coder in IDE window C' },
   'opencode-free': { short: 'OC', color: '#10b981', name: 'OpenCode free', role: 'Tests, docs, boilerplate' },
   human: { short: 'You', color: '#f43f5e', name: 'You', role: 'Deep Research, NotebookLM, Veo' },
 };
@@ -448,7 +449,7 @@ function scene() {
   ].join('');
   const agentsSvg = S.capacity.map((p) => {
     const a = agent(p.id); const { x, y } = L.agents[p.id]; const t = byPool[p.id];
-    const st = t?.stage?.stage; const stLabel = STAGES.find(([k]) => k === st)?.[1] || (st === 'triaging' ? 'Explaining failure' : 'Working');
+    const st = t?.stage?.stage; const stLabel = STAGES.find(([k]) => k === st)?.[1] || (st === 'triaging' ? 'Explaining failure' : st === 'waiting_ide' ? `Waiting for IDE ${t.run?.account || ''}` : 'Working');
     const line2 = t ? `${t.id} · ${stLabel}` : p.id === 'human' ? `${S.tasks.filter((x2) => x2.pool === 'human' && x2.status === 'needs_input').length} waiting for you` : 'Idle';
     return `<g class="anode ${t ? 'busy' : ''}" data-act="${t ? 'open' : ''}" data-id="${t ? t.id : ''}" style="--a:${a.color}" transform="translate(${x - 102} ${y - 26})">
       <rect class="pulse" x="-4" y="-4" width="212" height="60" rx="16"/>
@@ -521,7 +522,8 @@ function consoleCard() {
   return `<section class="card" id="console-card"><div class="card-head"><h2>${icon('terminal')}Live console</h2>
       <div class="tabs-mini">${running.map((x) => `<button type="button" class="${x.id === consoleTask ? 'on' : ''}" data-console="${x.id}" style="--a:${agent(x.pool).color}"><span class="sw"></span>${x.id}</button>`).join('')}</div></div>
     <div class="card-body">
-      <div class="stepper">${STAGES.map(([k, l], i) => `<span class="step ${i < idx ? 'past' : ''} ${i === idx ? 'now' : ''}">${l}</span>`).join('')}<span class="sub" style="margin-left:auto">${esc(agent(t.pool).name)} · <span data-since="${esc(t.run?.started || '')}">${t.run?.started ? elapsed(t.run.started) : ''}</span></span></div>
+      ${st === 'waiting_ide' ? `<p class="sub">Waiting in the IDE ${esc(t.run?.account || '')} queue. Open that window and say “work through my Command Centre queue”.</p>` : ''}
+      <div class="stepper">${STAGES.map(([k, l], i) => `<span class="step ${i < idx ? 'past' : ''} ${i === idx ? 'now' : ''}">${l}</span>`).join('')}<span class="sub" style="margin-left:auto">${esc(agent(t.pool).name)} · <span data-since="${esc(t.run?.started || t.run?.handed_at || '')}">${(t.run?.started || t.run?.handed_at) ? elapsed(t.run.started || t.run.handed_at) : ''}</span></span></div>
       <p class="row-title" style="margin:10px 0"><span class="tid">${t.id}</span><span class="t">${esc(t.title)}</span></p>
       <pre class="console" id="console" aria-live="off">${esc(logBuf.get(t.id) || 'Waiting for output…')}</pre>
     </div></section>`;
@@ -644,6 +646,41 @@ function signInCmd(w) {
     : `HOME=${w.home} ${w.binary}`;
 }
 
+// OpenCode: install, pick a free model, try it. Only on your own projects, never client code.
+let OCS = null;
+function opencodeBody() {
+  if (!OCS) return `${icon('info')}<div>Checking OpenCode…</div>`;
+  if (!OCS.installed) return `${icon('alert')}<div><b>OpenCode isn’t installed on this computer.</b> It’s free and installs with npm.<p class="note-actions"><button type="button" class="btn sm primary" data-oc-install>Install OpenCode</button><button type="button" class="linkish" data-oc-check>Check again</button></p></div>`;
+  const cur = OCS.models.find((m) => m.id === OCS.current);
+  const list = OCS.models.length ? OCS.models : [{ id: OCS.current, policy: 'current' }];
+  return `${icon('checkCircle')}<div><b>OpenCode ${esc(OCS.version || '')} is ready.</b> Free models do routine work on your own projects only; client projects always go to Claude Haiku instead.
+    <div class="oc-row"><label class="oc-pick">Free model<select data-oc-model>${list.map((m) => `<option value="${esc(m.id)}" ${m.id === OCS.current ? 'selected' : ''}>${esc(m.id.replace(/^opencode\//, ''))}: ${esc(m.policy)}</option>`).join('')}</select></label>
+    <button type="button" class="btn sm soft" data-oc-try>Try it</button></div>
+    ${!cur && OCS.models.length ? '<p class="warn">Your saved model isn’t in the free list any more. Pick one above.</p>' : ''}
+    <p class="sub" id="oc-out">Zero-retention models keep nothing and don’t train on your code. Free models come and go; this list is read live from OpenCode.</p></div>`;
+}
+async function loadOpenCode() {
+  try { OCS = await api('/api/opencode'); } catch { OCS = { installed: false, models: [] }; }
+  const el = $('#opencode-note'); if (el) { el.innerHTML = opencodeBody(); el.classList.toggle('ok', !!OCS.installed); }
+}
+
+// Accounts that work in their own Antigravity IDE window (one Google login per window).
+function ideNote(p, w, cap) {
+  const st = IDE?.find((x) => x.worker === w.name) || {};
+  const projects = CFG.projects.filter((x) => String(x.google_account || '').toUpperCase() === w.account);
+  const flag = `--user-data-dir="%USERPROFILE%\\.ag-profiles\\${w.account}"`;
+  const queue = [st.waiting && `${st.waiting} waiting`, st.in_progress && `${st.in_progress} in progress`, st.checking && `${st.checking} being checked`].filter(Boolean).join(', ');
+  return `<div class="feed-note ok">${icon('layers')}<div><b>Works in its own Antigravity IDE window.</b> ${queue ? `Queue: ${esc(queue)}.` : 'Queue is empty.'}
+      ${projects.length ? `Projects: ${projects.map((x) => esc(x.name)).join(', ')}.` : 'No projects use this account yet: pick it under Projects.'}
+      <details class="sub manual"><summary>Set up this window (once)</summary>
+        <ol class="steps">
+          <li>Copy your Antigravity IDE shortcut, name it “Antigravity ${esc(w.account)}”, and in <b>Properties → Target</b> add this after the closing quote:<div class="cmdline"><code>${esc(flag)}</code>${copyBtn(flag)}</div></li>
+          <li>Open it and sign in with Google account ${esc(w.account)}. Your other windows keep their own sign-in.</li>
+          <li>Under Projects, press <b>Add to IDE ${esc(w.account)}</b> on each of its projects, open the project folder in this window, and tell the agent: <i>work through my Command Centre queue</i>.</li>
+        </ol></details>
+      <span class="inline-usage" data-usage="${esc(p.id)}"><button type="button" class="set-usage" data-set-usage="${esc(p.id)}">${cap.used_pct === null || cap.used_pct === undefined ? 'Set usage from /usage' : `Update usage (${nf.format(cap.used_pct)}% used)`}</button></span></div></div>`;
+}
+
 // One note for Claude: live numbers when on, one button when off.
 function claudeUsageNote(cap) {
   const g = CFG.claude_guard || {};
@@ -660,6 +697,7 @@ function claudeUsageNote(cap) {
 
 // Sign-in state from /api/accounts, filled in after the page renders.
 let ACCTS = null;
+let IDE = null;
 function connectBlock(id, label) {
   const st = ACCTS?.find((a) => a.id === id);
   if (st?.signed_in === true) {
@@ -677,10 +715,13 @@ function poolForm(p) {
   const cap = S.capacity.find((c) => c.id === p.id) || {};
   const w = CFG.workers.find((x) => x.pool === p.id && x.home);
   const isClaude = p.id === 'claude';
+  const ideW = CFG.workers.find((x) => x.pool === p.id && x.kind === 'ide' && Object.values(CFG.google_accounts || {}).includes(x.name));
   const reset = p.weekly_reset
     ? `<label>Weekly reset<span class="pair"><select name="day">${DAYS.map(([v, l]) => opt(v, l, p.weekly_reset.day)).join('')}</select><input name="time" type="time" value="${esc(p.weekly_reset.time)}"></span></label>`
     : `<label>Reset<span class="ro">${p.monthly_reset_day ? `Monthly, on day ${p.monthly_reset_day}` : 'No reset window'}</span></label>`;
   const feed = isClaude ? `${claudeUsageNote(cap)}${connectBlock('claude', 'Claude')}`
+    : ideW ? ideNote(p, ideW, cap)
+    : p.id === 'opencode-free' ? `<div class="feed-note" id="opencode-note">${opencodeBody()}</div>`
     : p.id.startsWith('antigravity') ? `<div class="feed-note">${icon('info')}<div><b>Usage is typed in.</b> Google offers no official way for other apps to read Antigravity quota, and the tools that do it reuse your login, which Google's terms forbid. Glance at <code>/usage</code> in Antigravity and record it here:
         <span class="inline-usage" data-usage="${esc(p.id)}"><button type="button" class="set-usage" data-set-usage="${esc(p.id)}">${cap.used_pct === null || cap.used_pct === undefined ? 'Set usage' : `Update usage (${nf.format(cap.used_pct)}% used)`}</button></span>
         </div></div>${w ? `${connectBlock(w.name, p.label)}<details class="sub manual"><summary>Signing in over SSH instead?</summary><div class="cmdline"><code>${esc(signInCmd(w))}</code>${copyBtn(signInCmd(w))}</div></details>` : ''}`
@@ -698,6 +739,8 @@ function poolForm(p) {
   </form>`;
 }
 
+const acctKind = (a) => { const w = CFG.workers.find((x) => x.name === CFG.google_accounts?.[String(a || '').toUpperCase()]); return w ? (w.kind === 'ide' ? 'ide' : 'cli') : null; };
+
 function projectForm(p, isNew = false) {
   const workers = CFG.workers.filter((w) => !['claude-reviewer', 'claude-triage'].includes(w.name));
   return `<details class="proj-edit" ${isNew ? '' : ''}><summary>${isNew ? `${icon('sparkles')}<b>Add a project</b>` : `<span class="avatar sm" style="--a:hsl(${[...p.slug].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 70% 52%)">${esc(p.name.split(/[\s/]+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase())}</span><b>${esc(p.name)}</b><span class="tag">${p.data_class === 'client' ? 'Client' : p.data_class === 'own' ? 'Yours' : 'Public'}</span>${p.repo ? '' : '<span class="tag warnish">No repo path</span>'}${p.google_account ? `<span class="tag">Account ${esc(p.google_account)}</span>` : ''}`}${icon('chevron', 'i chev')}</summary>
@@ -708,7 +751,8 @@ function projectForm(p, isNew = false) {
       <label>Priority<select name="priority">${[[1, 'High'], [2, 'Normal'], [3, 'Low']].map(([v, l]) => opt(v, l, p.priority ?? 2)).join('')}</select></label>
       <label class="span2">Repo path on this machine<input name="repo" placeholder="${CFG.platform === 'win32' ? 'C:\\Users\\you\\code\\project' : '/home/you/code/project'}" value="${esc(p.repo || '')}"></label>
       <label>Works in<input name="works_in" value="${esc(p.works_in || 'Antigravity IDE')}"></label>
-      <label>Google account<select name="google_account">${[['', 'None'], ['A', 'Account A'], ['B', 'Account B'], ['C', 'Account C']].map(([v, l]) => opt(v, l, p.google_account)).join('')}</select></label>
+      <label>Google account<select name="google_account">${[['', 'None'], ...['A', 'B', 'C'].map((a) => [a, `Account ${a}${acctKind(a) === 'ide' ? ' (IDE window)' : acctKind(a) === 'cli' ? ' (automatic)' : ''}`])].map(([v, l]) => opt(v, l, p.google_account)).join('')}</select></label>
+      ${!isNew && acctKind(p.google_account) === 'ide' ? `<div class="span2 ide-link">${icon('layers')}<span>Antigravity work for this project waits for your IDE ${esc(String(p.google_account).toUpperCase())} window.</span><button type="button" class="btn sm soft" data-ide-connect="${esc(p.slug)}" ${p.repo ? '' : 'disabled title="Set the repo folder first"'}>Add to IDE ${esc(String(p.google_account).toUpperCase())}</button></div>` : ''}
       <label>Default worker<select name="default_worker">${workers.map((w) => opt(w.name, `${w.name}${w.model ? ` (${w.model})` : ''}`, p.default_worker || 'antigravity-a')).join('')}</select></label>
       <label class="span2">Checks after each task (one command per line)<textarea name="checks" rows="2" placeholder="npm test">${esc((p.checks || []).join('\n'))}</textarea></label>
       ${isNew ? '' : `<label class="span2">Next milestone<input name="next_milestone" value="${esc(p.next_milestone || '')}"></label>`}
@@ -756,8 +800,9 @@ function renderSettings() {
 }
 
 async function loadSettings() {
-  try { CFG = await api('/api/config'); if (view() === 'settings') renderSettings(); } catch (e) { say(e.message, 'warn'); }
+  try { [CFG, IDE] = await Promise.all([api('/api/config'), api('/api/ide').then((r) => r.windows).catch(() => null)]); if (view() === 'settings') renderSettings(); } catch (e) { say(e.message, 'warn'); }
   loadAccounts();
+  loadOpenCode();
 }
 
 // After Connect, re-check every 10 s for 3 minutes so the page flips to "Signed in" by itself.
@@ -905,6 +950,24 @@ document.addEventListener('click', async (ev) => {
   }
   const cp = ev.target.closest('[data-copy]');
   if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copy); say('Copied. Paste it into a terminal on that machine.', 'ok'); } catch { say('Couldn’t copy; select the text and copy it yourself.', 'warn'); } return; }
+  if (ev.target.closest('[data-oc-install]')) {
+    try { const r = await api('/api/opencode/install', { method: 'POST' }); say(r.message, 'ok'); } catch (e) { say(e.message, 'warn'); }
+    return;
+  }
+  if (ev.target.closest('[data-oc-check]')) { OCS = null; $('#opencode-note').innerHTML = opencodeBody(); await loadOpenCode(); return; }
+  const tr = ev.target.closest('[data-oc-try]');
+  if (tr) {
+    const model = $('[data-oc-model]')?.value;
+    tr.disabled = true; $('#oc-out').textContent = `Asking ${model.replace(/^opencode\//, '')} to reply… (up to 2 minutes)`;
+    try { const r = await api('/api/opencode/try', { method: 'POST', body: JSON.stringify({ model }) }); $('#oc-out').textContent = r.ok ? 'It answered. This model works.' : `No good answer: ${r.text || 'nothing came back'}`; } catch (e) { $('#oc-out').textContent = e.message; }
+    tr.disabled = false; return;
+  }
+  const ic = ev.target.closest('[data-ide-connect]');
+  if (ic) {
+    ic.disabled = true;
+    try { const r = await api(`/api/ide/connect/${ic.dataset.ideConnect}`, { method: 'POST' }); say(r.message, 'ok'); ic.textContent = 'Added'; } catch (e) { say(e.message, 'warn'); ic.disabled = false; }
+    return;
+  }
   const cn = ev.target.closest('[data-connect]');
   if (cn) {
     cn.disabled = true;
@@ -1011,3 +1074,10 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 refresh(true).then(syncHash);
 connectStream();
 setInterval(refresh, 10000); // safety net; the stream does the real-time work
+
+// Picking an OpenCode model saves it straight away.
+document.addEventListener('change', async (ev) => {
+  const sel = ev.target.closest('[data-oc-model]');
+  if (!sel) return;
+  try { await api('/api/opencode/model', { method: 'PUT', body: JSON.stringify({ model: sel.value }) }); OCS.current = sel.value; say(`OpenCode now uses ${sel.value.replace(/^opencode\//, '')}.`, 'ok'); } catch (e) { say(e.message, 'warn'); }
+});

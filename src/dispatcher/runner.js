@@ -15,7 +15,7 @@ import { resolveBin } from '../lib/bins.js';
 
 const SECRET_ENV = ['CC_APPROVAL_SECRET', 'CC_APPROVAL_KEY_FILE', 'TELEGRAM_BOT_TOKEN', 'CC_WEB_TOKEN'];
 
-function git(cwd, args) {
+export function git(cwd, args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
@@ -69,7 +69,7 @@ function fill(arg, vars) {
   return String(arg).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
 }
 
-function workerEnv(worker) {
+export function workerEnv(worker) {
   const env = { ...process.env };
   for (const k of SECRET_ENV) delete env[k];
   if (worker.home) {
@@ -87,7 +87,7 @@ function workerEnv(worker) {
   return env;
 }
 
-function runProcess(cmd, args, { cwd, env, logFile, minutes }) {
+export function runProcess(cmd, args, { cwd, env, logFile, minutes }) {
   return new Promise((resolve) => {
     const log = fs.createWriteStream(logFile, { flags: 'a' });
     let out = '';
@@ -147,16 +147,16 @@ function usageOf(out, extra) {
   };
 }
 
-const textOf = (out) => { const j = parseAgentJson(out); return j?.result ?? j?.response ?? out; };
-const tail = (s, n = 4000) => (s.length > n ? `…${s.slice(-n)}` : s);
-const shell = (c) => (process.platform === 'win32' ? ['cmd.exe', ['/d', '/s', '/c', c]] : ['sh', ['-c', c]]);
+export const textOf = (out) => { const j = parseAgentJson(out); return j?.result ?? j?.response ?? out; };
+export const tail = (s, n = 4000) => (s.length > n ? `…${s.slice(-n)}` : s);
+export const shell = (c) => (process.platform === 'win32' ? ['cmd.exe', ['/d', '/s', '/c', c]] : ['sh', ['-c', c]]);
 
-function header(logFile, text) {
+export function header(logFile, text) {
   fs.appendFileSync(logFile, `\n[cc] ── ${text} ── ${new Date().toISOString()}\n`);
 }
 
 // Run a helper model (reviewer, triage) and report usage.
-async function helper(name, prompt, { task, cwd, logFile, minutes }) {
+export async function helper(name, prompt, { task, cwd, logFile, minutes }) {
   const w = config().workers[name];
   if (!w?.command?.length) return { skipped: `no worker "${name}" configured` };
   if (w.pool === 'claude') { const g = claudeGuard(); if (g.paused) return { skipped: g.reason }; }
@@ -171,7 +171,7 @@ async function helper(name, prompt, { task, cwd, logFile, minutes }) {
   return { text };
 }
 
-function reviewPrompt(task, diff, checks) {
+export function reviewPrompt(task, diff, checks) {
   return [
     `You are reviewing task ${task.id}: "${task.title}". Do not edit anything.`,
     '', '## Acceptance criteria', ...task.acceptance.map((a) => `- ${a}`),

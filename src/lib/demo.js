@@ -18,7 +18,7 @@ export function seedDemo() {
   mk({ project: 'mcm-ecommerce', title: 'Deploy the SOM export retry fix to staging', type: 'implement', acceptance: ['Retries succeed on staging'] });
   const dePath = mk({ project: 'synthetic-monitoring', title: 'Add the checkout golden path for the DE storefront', type: 'implement', acceptance: ['Playwright run green on staging DE'] });
   const research = mk({ project: 'som-ai-assistant', title: 'Research SOM order-routing failure patterns', type: 'research', acceptance: ['Report saved to kb/som/'] });
-  const spark = mk({ project: 'command-centre', title: 'Add a 7-day usage chart per subscription', type: 'implement', worker: 'antigravity-b', acceptance: ['One line per pool'] });
+  const spark = mk({ project: 'command-centre', title: 'Add a 7-day usage chart per subscription', type: 'implement', worker: 'ide-b', acceptance: ['One line per pool'] });
   const readme = mk({ project: 'pulse-support-360', title: 'Refresh the README quick start', type: 'boilerplate', acceptance: ['Five clear setup steps'] });
   const topo = mk({ project: 'infra-topology-map', title: 'Map MuleSoft API dependencies from logs', type: 'read', acceptance: ['Graph of 20+ APIs'] });
 

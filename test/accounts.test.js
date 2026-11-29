@@ -23,8 +23,8 @@ test('Claude runs pause before the share of the Pro week you keep', () => {
   L.reportUsage('claude', 40, { source: 'claude-code', five_hour_pct: 10 });
 });
 
-test('connect targets: Claude plus one per Google profile, nothing else', () => {
-  assert.deepEqual(A.targets().map((t) => t.id), ['claude', 'antigravity-a', 'antigravity-b', 'antigravity-c']);
+test('connect targets: Claude plus the agy account, nothing else', () => {
+  assert.deepEqual(A.targets().map((t) => t.id), ['claude', 'antigravity-a']);
   assert.throws(() => A.connect('nope'), A.AccountError);
 });
 

@@ -70,22 +70,33 @@ workers:
     home: ~/.cc-homes/agy-a
     command: [agy, -p, "{prompt}", --output-format, json]   # status + token usage per run
 
-  antigravity-b:
+  # Google accounts B and C: one Antigravity login per Windows user means agy can only run
+  # account A. B and C work in their own Antigravity IDE windows instead. The IDE agent asks
+  # the Command Centre for its next approved task over MCP ("work through my queue"), so you
+  # start every session yourself; nothing here drives those accounts on its own.
+  ide-a:
+    pool: antigravity-a
+    kind: ide
+    account: A
+    data_classes: [client, own, public]
+    command: []
+  ide-b:
     pool: antigravity-b
+    kind: ide
+    account: B
     data_classes: [client, own, public]
-    home: ~/.cc-homes/agy-b
-    command: [agy, -p, "{prompt}", --output-format, json]   # status + token usage per run
-
-  antigravity-c:
+    command: []
+  ide-c:
     pool: antigravity-c
+    kind: ide
+    account: C
     data_classes: [client, own, public]
-    home: ~/.cc-homes/agy-c
-    command: [agy, -p, "{prompt}", --output-format, json]   # status + token usage per run
+    command: []
 
   opencode-free:
     pool: opencode-free
     data_classes: [own, public]   # never client code: free models may log data
-    model: opencode/deepseek-v4-flash-free
+    model: opencode/deepseek-v4.1-flash-free   # zero-retention free model (opencode.ai/docs/zen, Nov 2026); change it in Settings
     command: [opencode, run, --model, "{model}", "{prompt}"]
 
   human:
