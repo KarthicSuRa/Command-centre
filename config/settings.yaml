@@ -1,0 +1,42 @@
+# Routing: default worker per task type. Opus may override per task,
+# but the dispatcher still enforces data_classes from workers.yaml.
+routing:
+  plan:       claude-opus-review
+  implement:  antigravity-a
+  read:       antigravity-b
+  boilerplate: opencode-free
+  test:       opencode-free
+  review:     claude-sonnet
+  research:   human
+  media:      human
+
+budgets:
+  default: { turns: 30, minutes: 45 }
+  max:     { turns: 80, minutes: 120 }
+
+dispatcher:
+  tick_seconds: 30
+  # Burn-down: if a pool's weekly reset is this close and more than this much is
+  # left, its approved tasks jump the queue and you get a nudge if none are ready.
+  burn_down_hours: 24
+  burn_down_min_left_pct: 30
+  # Idle alarm: one nudge per pool per this many hours at most.
+  idle_alarm_every_hours: 12
+  # Never let a worker run these; they always need a second "yes" from you.
+  destructive_patterns:
+    - "git push"
+    - "deploy"
+    - "migrate"
+    - "DROP TABLE"
+    - "rm -rf"
+
+planner:
+  # interactive: hints land in inbox/ for your Remote Control planner session.
+  # headless: the bot also runs `claude -p` with Opus to plan right away
+  #           (draws from the Agent SDK credit).
+  mode: headless
+  model: opus
+
+web:
+  host: 127.0.0.1      # expose to your phone with `tailscale serve 7878`
+  port: 7878

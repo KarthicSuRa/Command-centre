@@ -1,0 +1,70 @@
+# Workers: how the dispatcher launches each official CLI.
+# Each arg is templated: {prompt}, {turns}, {model}, {task_id}, {worktree}.
+# `home` (optional) sets HOME for the process, which keeps each Google account's
+# sign-in in its own config directory. Sign in once per home:
+#   HOME=~/.cc-homes/agy-a agy   (then follow the login prompt)
+#
+# VERIFY FLAGS on your machine with `claude --help`, `agy --help`, `opencode run --help`.
+# CLIs change quickly; only the args below need editing if they do.
+#
+# data_classes: which project data classes this worker may touch.
+#   client  = MCM client-confidential, own = your projects, public = open source
+
+workers:
+  claude-sonnet:
+    pool: claude-sdk          # headless claude -p draws from the Agent SDK credit
+    data_classes: [client, own, public]
+    model: sonnet
+    command:
+      - claude
+      - -p
+      - "{prompt}"
+      - --model
+      - "{model}"
+      - --max-turns
+      - "{turns}"
+      - --permission-mode
+      - acceptEdits
+      - --disallowedTools
+      - "Bash(git push:*),Bash(git merge:*),Bash(rm -rf:*),Bash(npm publish:*),Bash(sfcc-ci:*),Bash(sf deploy:*)"
+
+  claude-haiku:
+    pool: claude-sdk
+    data_classes: [client, own, public]
+    model: haiku
+    command: [claude, -p, "{prompt}", --model, "{model}", --max-turns, "{turns}", --permission-mode, plan]
+
+  claude-opus-review:
+    pool: claude-sdk
+    data_classes: [client, own, public]
+    model: opus
+    command: [claude, -p, "{prompt}", --model, "{model}", --max-turns, "{turns}", --permission-mode, plan]
+
+  antigravity-a:
+    pool: antigravity-a
+    data_classes: [client, own, public]
+    home: ~/.cc-homes/agy-a
+    command: [agy, -p, "{prompt}"]
+
+  antigravity-b:
+    pool: antigravity-b
+    data_classes: [client, own, public]
+    home: ~/.cc-homes/agy-b
+    command: [agy, -p, "{prompt}"]
+
+  antigravity-c:
+    pool: antigravity-c
+    data_classes: [client, own, public]
+    home: ~/.cc-homes/agy-c
+    command: [agy, -p, "{prompt}"]
+
+  opencode-free:
+    pool: opencode-free
+    data_classes: [own, public]   # never client code: free models may log data
+    model: opencode/deepseek-v4-flash-free
+    command: [opencode, run, --model, "{model}", "{prompt}"]
+
+  human:
+    pool: human
+    data_classes: [client, own, public]
+    command: []                   # no process: the task waits for you

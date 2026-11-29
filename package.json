@@ -1,0 +1,26 @@
+{
+  "name": "command-centre",
+  "version": "0.1.0",
+  "description": "Personal AI command centre: Opus plans, official CLIs work, you approve.",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "mcp": "node src/mcp/server.js",
+    "dispatch": "node src/cli.js dispatch",
+    "web": "node src/cli.js web",
+    "bot": "node src/cli.js bot",
+    "up": "node src/cli.js up"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "type": "module",
+  "bin": {
+    "cc": "src/cli.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

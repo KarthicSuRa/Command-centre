@@ -1,0 +1,41 @@
+# Capacity pools: each subscription budget that resets on its own clock.
+# weekly_reset: the weekday/time your weekly limit resets (check /usage in Claude Code,
+#   and the quota screen in Antigravity). Times are in `timezone`.
+# window_hours: rolling session window (5h for Claude and Antigravity).
+# expires: subscription end date (Jio offer is 18 months; fill in your real dates).
+timezone: Europe/Zurich
+
+pools:
+  claude:
+    label: Claude Pro (interactive)
+    window_hours: 5
+    weekly_reset: { day: thu, time: "09:00" }
+    max_parallel: 1
+  claude-sdk:
+    label: Claude Agent SDK credit (claude -p)
+    monthly_reset_day: 1
+    max_parallel: 1
+  antigravity-a:
+    label: Antigravity, Google account A
+    window_hours: 5
+    weekly_reset: { day: mon, time: "09:00" }
+    expires: "2027-12-31"
+    max_parallel: 1
+  antigravity-b:
+    label: Antigravity, Google account B
+    window_hours: 5
+    weekly_reset: { day: mon, time: "09:00" }
+    expires: "2027-12-31"
+    max_parallel: 1
+  antigravity-c:
+    label: Antigravity, Google account C
+    window_hours: 5
+    weekly_reset: { day: mon, time: "09:00" }
+    expires: "2027-12-31"
+    max_parallel: 1
+  opencode-free:
+    label: OpenCode Zen free models
+    max_parallel: 2
+  human:
+    label: You (Deep Research, NotebookLM, Veo)
+    max_parallel: 99

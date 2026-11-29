@@ -1,0 +1,18 @@
+# User service: runs the dispatcher, dashboard and Telegram bot, restarts on failure.
+# Install:  mkdir -p ~/.config/systemd/user && cp deploy/systemd/command-centre.service ~/.config/systemd/user/
+#           systemctl --user daemon-reload && systemctl --user enable --now command-centre
+#           sudo loginctl enable-linger $USER     # keep it running after you log out
+[Unit]
+Description=AI Command Centre (dispatcher + dashboard + bot)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/command-centre
+EnvironmentFile=-%h/command-centre/.env
+Environment=PATH=%h/.local/bin:%h/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env node src/cli.js up
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

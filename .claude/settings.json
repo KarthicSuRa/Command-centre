@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/.config/command-centre/**)",
+      "Edit(approvals/**)",
+      "Write(approvals/**)",
+      "Edit(.env)",
+      "Read(.env)",
+      "Bash(cc go:*)",
+      "Bash(cc yes:*)",
+      "Bash(node src/cli.js go:*)",
+      "Bash(node src/cli.js yes:*)",
+      "Bash(git push:*)"
+    ]
+  }
+}

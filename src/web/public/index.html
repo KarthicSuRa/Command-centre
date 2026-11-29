@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1115">
+  <title>Command Centre</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="currentColor" stroke-width="1.6"/></svg>
+      <span>Command Centre</span>
+      <span id="mode" class="pill"></span>
+    </div>
+    <div class="top-actions">
+      <span id="waiting" class="waiting" hidden></span>
+      <button id="pause" class="ghost">Pause</button>
+    </div>
+  </header>
+
+  <form id="cmd" class="cmd" autocomplete="off">
+    <input id="cmd-input" placeholder='Tell Opus what you need, or a command: "go 12", "status", "fill antigravity-b"' aria-label="Command">
+    <button type="submit">Send</button>
+  </form>
+  <div id="reply" class="reply" hidden></div>
+
+  <nav class="tabs" role="tablist">
+    <button data-tab="board" class="on">Board</button>
+    <button data-tab="graph">Task graph</button>
+    <button data-tab="capacity">Capacity</button>
+    <button data-tab="projects">Projects</button>
+    <button data-tab="activity">Activity</button>
+  </nav>
+
+  <main>
+    <section id="board" class="tab on"></section>
+    <section id="graph" class="tab"></section>
+    <section id="capacity" class="tab"></section>
+    <section id="projects" class="tab"></section>
+    <section id="activity" class="tab"></section>
+  </main>
+
+  <dialog id="logdlg"><form method="dialog"><pre id="logtext"></pre><button>Close</button></form></dialog>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
