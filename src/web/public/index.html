@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#edf0f3" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#121c25" media="(prefers-color-scheme: dark)">
   <title>Command Centre</title>
@@ -33,11 +36,10 @@
 
   <form id="cmd" class="command" autocomplete="off">
     <label for="cmd-input" class="sr-only">Message to Opus or a command</label>
-    <input id="cmd-input" name="command" type="text" spellcheck="true" autocomplete="off"
+    <input id="cmd-input" name="command" type="text" spellcheck="true" autocomplete="off" enterkeyhint="send"
       placeholder="Tell Opus what you need, or type a command like “go 12”…">
     <button class="btn primary" type="submit">Send</button>
   </form>
-  <p id="reply" class="reply" role="status" aria-live="polite" hidden></p>
 
   <main id="main">
     <section class="waiting" aria-labelledby="waiting-h">
@@ -71,8 +73,11 @@
   </main>
 
   <dialog id="detail" aria-labelledby="detail-title">
+    <div class="grabber" aria-hidden="true"></div>
     <div class="detail-body" id="detail-body"></div>
   </dialog>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 
   <script type="module" src="/app.js"></script>
 </body>
