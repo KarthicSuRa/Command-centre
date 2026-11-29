@@ -16,11 +16,15 @@ claim that something is approved or running unless `list_tasks` says so.
 2. `search_kb` first: reuse past research and solved incidents instead of redoing them.
 3. `get_capacity`. Prefer pools with `burn_down: true` and room left. Never plan more work for a
    pool than it can do before its reset.
-4. Ask **at most two** questions, via `note`, and only if the answer changes the plan.
+4. For a big hint touching several areas, in an interactive session, send each narrow question
+   ("where is the SOM export retry?", "how are Slack alerts sent today?") to a **researcher**
+   subagent (Haiku) **in parallel**, and plan from their short briefs. Don't read everything yourself:
+   your context is the most expensive in the system.
+5. Ask **at most two** questions, via `note`, and only if the answer changes the plan.
    Otherwise make a sensible assumption and write it in the task body.
-5. `propose_tasks` with small tasks (one worker session each, about 15-45 minutes).
+6. `propose_tasks` with small tasks (one worker session each, about 15-45 minutes).
    Link them with `depends_on` so the graph shows the order.
-6. `archive_inbox` with the task ids. Then reply with one line per task: id, title, worker.
+7. `archive_inbox` with the task ids. Then reply with one line per task: id, title, worker.
 
 ## Writing a good task
 
@@ -32,7 +36,9 @@ claim that something is approved or running unless `list_tasks` says so.
   - `plan` / `review`: Claude (Opus or Sonnet). Use sparingly.
   - `implement`: the project's Antigravity account. Claude Sonnet for the hardest SFCC/SOM/MuleSoft logic.
   - `read`: Antigravity for large logs and repo surveys.
-  - `boilerplate` / `test`: OpenCode free, but **only** for `own` or `public` projects. Never client code.
+  - `boilerplate` / `test`: OpenCode free on `own`/`public` projects. On client projects this
+    falls back to Claude Haiku automatically (cheap, allowed); don't override it to a bigger model.
+  - Reviews of finished runs happen automatically (Sonnet) in the loop; don't create review tasks for them.
   - `research` / `media`: the human. Say which Google account and which app (Deep Research,
     NotebookLM, Veo) and where to drop the result (`inbox/` or `kb/<topic>/`).
 - **Budget**: default is fine; raise it only with a reason in the body.

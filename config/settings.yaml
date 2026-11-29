@@ -10,6 +10,25 @@ routing:
   research:   human
   media:      human
 
+# When the default isn't allowed for a project's data class (free models on client
+# code), use this instead of refusing the task. Haiku is the cheap, allowed choice.
+routing_fallback:
+  boilerplate: claude-haiku
+  test:        claude-haiku
+
+# Model tiers in one line each:
+#   Opus   = planner (planner.model)            expensive, rare
+#   Sonnet = reviewer + hardest implementation  mid
+#   Haiku  = triage, routine client tests/docs  cheap, frequent
+#   Gemini (Antigravity) = main coder, big reads (separate Google quota)
+#   OpenCode free = routine work on your own projects (no cost)
+loop:
+  review: true                 # Sonnet checks each finished run against "done when"
+  reviewer: claude-reviewer
+  review_types: [implement, test, boilerplate]
+  max_fix_attempts: 1          # one automatic fix with the reviewer's or checks' feedback
+  triage: claude-triage        # Haiku explains failures in two sentences
+
 budgets:
   default: { turns: 30, minutes: 45 }
   max:     { turns: 80, minutes: 120 }
@@ -29,6 +48,8 @@ dispatcher:
     - "migrate"
     - "DROP TABLE"
     - "rm -rf"
+
+monthly_sdk_credit_usd: 20     # Agent SDK credit on Pro; the dashboard shows spend against it
 
 planner:
   # interactive: hints land in inbox/ for your Remote Control planner session.

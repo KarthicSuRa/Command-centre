@@ -86,11 +86,18 @@ function resolveAndValidate(input, existing) {
   if (!Array.isArray(t.acceptance) || t.acceptance.filter(Boolean).length === 0) {
     throw new TaskError('Every task needs acceptance criteria: how will we know it is done?');
   }
-  const worker = t.worker || cfg.routing?.[t.type] || project.default_worker;
+  const dc = project.data_class || 'own';
+  let worker = t.worker || cfg.routing?.[t.type] || project.default_worker;
+  let routedNote;
+  const allowed = (name) => (cfg.workers[name]?.data_classes || []).includes(dc);
+  // Default not allowed here (e.g. free models on client code)? Fall back instead of refusing.
+  if (!t.worker && cfg.workers[worker] && !allowed(worker) && cfg.routing_fallback?.[t.type] && allowed(cfg.routing_fallback[t.type])) {
+    routedNote = `routed to ${cfg.routing_fallback[t.type]}: ${worker} isn't allowed on ${dc} data`;
+    worker = cfg.routing_fallback[t.type];
+  }
   const w = cfg.workers[worker];
   if (!w) throw new TaskError(`Unknown worker "${worker}".`);
-  const dc = project.data_class || 'own';
-  if (!(w.data_classes || []).includes(dc)) {
+  if (!allowed(worker)) {
     throw new TaskError(`Worker "${worker}" is not allowed on ${dc} data (project ${project.slug}). Pick another worker.`);
   }
   const max = cfg.budgets?.max || { turns: 80, minutes: 120 };
@@ -119,6 +126,7 @@ function resolveAndValidate(input, existing) {
       depends_on: t.depends_on || [],
       acceptance: t.acceptance.filter(Boolean),
       proposed_by: t.proposed_by || 'planner',
+      ...(routedNote ? { routing: routedNote } : {}),
       created: t.created || new Date().toISOString(),
       status: 'proposed',
     },

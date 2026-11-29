@@ -27,18 +27,39 @@ workers:
       - acceptEdits
       - --disallowedTools
       - "Bash(git push:*),Bash(git merge:*),Bash(rm -rf:*),Bash(npm publish:*),Bash(sfcc-ci:*),Bash(sf deploy:*)"
+      - --output-format
+      - json              # lets the dashboard show tokens and cost per run
 
+  # Haiku: the cheapest Claude. Routine tests and boilerplate on client code,
+  # where the free OpenCode models are not allowed.
   claude-haiku:
     pool: claude-sdk
     data_classes: [client, own, public]
     model: haiku
-    command: [claude, -p, "{prompt}", --model, "{model}", --max-turns, "{turns}", --permission-mode, plan]
+    command: [claude, -p, "{prompt}", --model, "{model}", --max-turns, "{turns}", --permission-mode, acceptEdits,
+      --disallowedTools, "Bash(git push:*),Bash(git merge:*),Bash(rm -rf:*),Bash(npm publish:*),Bash(sfcc-ci:*),Bash(sf deploy:*)",
+      --output-format, json]
+
+  # Loop helpers (not routed to directly).
+  # Sonnet reviews each finished run against its acceptance criteria. Read-only.
+  claude-reviewer:
+    pool: claude-sdk
+    data_classes: [client, own, public]
+    model: sonnet
+    command: [claude, -p, "{prompt}", --model, "{model}", --max-turns, "{turns}", --permission-mode, plan, --output-format, json]
+
+  # Haiku explains in two sentences why a run failed. Read-only, one turn.
+  claude-triage:
+    pool: claude-sdk
+    data_classes: [client, own, public]
+    model: haiku
+    command: [claude, -p, "{prompt}", --model, "{model}", --max-turns, "1", --permission-mode, plan, --output-format, json]
 
   claude-opus-review:
     pool: claude-sdk
     data_classes: [client, own, public]
     model: opus
-    command: [claude, -p, "{prompt}", --model, "{model}", --max-turns, "{turns}", --permission-mode, plan]
+    command: [claude, -p, "{prompt}", --model, "{model}", --max-turns, "{turns}", --permission-mode, plan, --output-format, json]
 
   antigravity-a:
     pool: antigravity-a

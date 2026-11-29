@@ -36,6 +36,9 @@ const P = {
   bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13v2M15 13v2"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  live: '<circle cx="12" cy="12" r="2.5"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
+  graph: '<circle cx="5" cy="6" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path d="M7.5 6.5 16.5 11M7.5 17.5l9-5"/>',
+  coins: '<ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7M9 15v3c0 1.7 2.7 3 6 3s6-1.3 6-3v-5c0-1.6-2.4-2.9-5.5-3"/>',
 };
 const icon = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ''}</svg>`;
 
@@ -69,6 +72,7 @@ const agent = (pool) => AGENTS[pool] || { short: '?', color: '#64748b', name: po
 
 const VIEWS = [
   ['overview', 'Overview', 'home'],
+  ['live', 'Live', 'live'],
   ['tasks', 'Tasks', 'tasks'],
   ['team', 'AI team', 'team'],
   ['projects', 'Projects', 'folder'],
@@ -308,8 +312,12 @@ function projectsView() {
 function renderMain() {
   const v = view();
   const main = $('#main');
+  if (v !== 'live') delete main.dataset.live;
   if (v === 'overview') {
     main.innerHTML = `${composer()}${kpis()}<div class="cols"><div class="stack">${needsCard()}${activityCard(6)}</div><div class="stack">${teamCard()}</div></div>${pipelineCard()}`;
+  } else if (v === 'live') {
+    renderLive(main);
+    return;
   } else if (v === 'tasks') {
     main.innerHTML = `${composer()}${needsCard(50)}${pipelineCard('All tasks')}`;
   } else if (v === 'team') {
@@ -326,7 +334,7 @@ function renderChrome() {
   const needs = tasksIn(NEEDS_YOU).length;
   const link = (k, label, ic, cls) => `<a href="?view=${k}" data-view="${k}" ${v === k ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span>${k === 'tasks' && needs ? `<span class="count num">${nf.format(needs)}</span>` : ''}</a>`;
   $('#nav').innerHTML = VIEWS.map(([k, l, i]) => link(k, l, i)).join('');
-  $('#tabbar').innerHTML = VIEWS.map(([k, l, i]) => link(k, l === 'AI team' ? 'Team' : l, i)).join('');
+  $('#tabbar').innerHTML = VIEWS.filter(([k]) => k !== 'activity').map(([k, l, i]) => link(k, l === 'AI team' ? 'Team' : l, i)).join('');
 
   const h = new Date().getHours();
   const hello = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
@@ -373,6 +381,243 @@ async function refresh(force = false) {
     lastJson = json; S = next; render();
   } catch (e) { say(e.message, 'warn'); }
 }
+
+
+/* ---------- Live view ---------- */
+const NS = 'http://www.w3.org/2000/svg';
+const logBuf = new Map(); // task id -> recent log text
+let consoleTask = null;
+const STAGES = [['working', 'Working'], ['checking', 'Checks'], ['reviewing', 'Review'], ['fixing', 'Fix']];
+const ROLE_LABEL = {
+  'claude-reviewer': 'Sonnet reviewer', 'claude-triage': 'Haiku triage', 'claude-sonnet': 'Sonnet worker',
+  'claude-haiku': 'Haiku worker', 'claude-opus-review': 'Opus', planner: 'Opus planner',
+};
+
+function layout() {
+  const pools = S.capacity;
+  const H = Math.max(440, pools.length * 64 + 40);
+  const cy = H / 2;
+  const ys = pools.map((_, i) => 40 + i * ((H - 80) / Math.max(1, pools.length - 1)));
+  return {
+    H, cy,
+    you: { x: 64, y: cy }, opus: { x: 225, y: cy }, disp: { x: 395, y: cy },
+    agents: Object.fromEntries(pools.map((p, i) => [p.id, { x: 640, y: ys[i] }])),
+    review: { x: 900, y: cy - 78 }, done: { x: 900, y: cy + 78 },
+  };
+}
+const curve = (x1, y1, x2, y2) => { const m = (x1 + x2) / 2; return `M${x1} ${y1} C${m} ${y1} ${m} ${y2} ${x2} ${y2}`; };
+const PATHS = {
+  youOpus: (L) => `M${L.you.x + 34} ${L.cy} H${L.opus.x - 62}`,
+  opusDisp: (L) => `M${L.opus.x + 62} ${L.cy} H${L.disp.x - 56}`,
+  dispAgent: (L, id) => curve(L.disp.x + 56, L.cy, L.agents[id].x - 102, L.agents[id].y),
+  agentReview: (L, id) => curve(L.agents[id].x + 102, L.agents[id].y, L.review.x - 72, L.review.y),
+  reviewAgent: (L, id) => curve(L.review.x - 72, L.review.y, L.agents[id].x + 102, L.agents[id].y),
+  agentDone: (L, id) => curve(L.agents[id].x + 102, L.agents[id].y, L.done.x - 72, L.done.y),
+  reviewDone: (L) => `M${L.review.x} ${L.review.y + 28} V${L.done.y - 28}`,
+};
+
+const elapsed = (iso) => { const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+function scene() {
+  const L = layout();
+  const running = tasksIn(['running']);
+  const byPool = Object.fromEntries(running.map((t) => [t.pool, t]));
+  const reviewing = running.filter((t) => t.stage?.stage === 'reviewing');
+  const fixing = running.filter((t) => t.stage?.stage === 'fixing');
+  const queued = tasksIn(['approved']).length;
+  const proposed = tasksIn(['proposed']).length;
+  const edge = (d, active, color, dashed) => `<path class="edge ${active ? 'active' : ''} ${dashed ? 'dashed' : ''}" d="${d}" style="--c:${color}"/>`;
+  const edges = [
+    edge(PATHS.youOpus(L), S.inbox > 0, '#7b5cff'),
+    edge(PATHS.opusDisp(L), queued + proposed > 0, '#4f6bff'),
+    ...S.capacity.map((p) => edge(PATHS.dispAgent(L, p.id), !!byPool[p.id], agent(p.id).color)),
+    ...S.capacity.filter((p) => p.id !== 'human').map((p) => edge(PATHS.agentReview(L, p.id), reviewing.some((t) => t.pool === p.id) || fixing.some((t) => t.pool === p.id), fixing.some((t) => t.pool === p.id) ? '#f97316' : '#8b5cf6', fixing.some((t) => t.pool === p.id))),
+    edge(PATHS.reviewDone(L), tasksIn(['review']).length > 0, '#10b981'),
+  ].join('');
+  const agentsSvg = S.capacity.map((p) => {
+    const a = agent(p.id); const { x, y } = L.agents[p.id]; const t = byPool[p.id];
+    const st = t?.stage?.stage; const stLabel = STAGES.find(([k]) => k === st)?.[1] || (st === 'triaging' ? 'Explaining failure' : 'Working');
+    const line2 = t ? `${t.id} · ${stLabel}` : p.id === 'human' ? `${S.tasks.filter((x2) => x2.pool === 'human' && x2.status === 'needs_input').length} waiting for you` : 'Idle';
+    return `<g class="anode ${t ? 'busy' : ''}" data-act="${t ? 'open' : ''}" data-id="${t ? t.id : ''}" style="--a:${a.color}" transform="translate(${x - 102} ${y - 26})">
+      <rect class="pulse" x="-4" y="-4" width="212" height="60" rx="16"/>
+      <rect class="box" width="204" height="52" rx="13"/>
+      <circle cx="26" cy="26" r="15" fill="${a.color}"/>
+      <text x="26" y="30" text-anchor="middle" class="av">${esc(a.short)}</text>
+      <text x="50" y="22" class="nm">${esc(a.name)}</text>
+      <text x="50" y="39" class="st">${esc(line2)}</text>
+      ${t ? `<text x="194" y="22" text-anchor="end" class="tm" data-since="${esc(t.run?.started || t.stage?.since || '')}">${t.run?.started ? elapsed(t.run.started) : ''}</text>` : ''}
+    </g>`;
+  }).join('');
+  const box = (x, y, w, h, title, sub, cls) => `<g class="cnode ${cls}" transform="translate(${x - w / 2} ${y - h / 2})"><rect width="${w}" height="${h}" rx="16"/><text x="${w / 2}" y="${h / 2 - 3}" text-anchor="middle" class="nm">${title}</text><text x="${w / 2}" y="${h / 2 + 15}" text-anchor="middle" class="st">${sub}</text></g>`;
+  return `<svg id="scene" viewBox="0 0 1000 ${L.H}" role="img" aria-label="Live map of work flowing from you to Opus, the dispatcher, each subscription, review and done">
+      <defs><linearGradient id="opusg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f6bff"/><stop offset="1" stop-color="#a24bff"/></linearGradient></defs>
+      ${edges}
+      <g class="cnode you" transform="translate(${L.you.x} ${L.cy})"><circle r="34"/><text y="5" text-anchor="middle" class="nm">You</text></g>
+      ${box(L.opus.x, L.cy, 124, 70, 'Opus', S.inbox ? `${S.inbox} request${S.inbox === 1 ? '' : 's'}` : 'planner', 'opus')}
+      ${box(L.disp.x, L.cy, 112, 70, 'Dispatcher', `${queued} queued`, S.paused ? 'disp paused' : 'disp')}
+      ${agentsSvg}
+      ${box(L.review.x, L.review.y, 144, 56, 'Sonnet review', reviewing.length ? `${reviewing.length} reviewing` : fixing.length ? `${fixing.length} fixing` : 'idle', 'rev')}
+      ${box(L.done.x, L.done.y, 144, 56, 'Ready for you', `${tasksIn(['review']).length} to accept`, 'done')}
+    </svg>`;
+}
+
+function fly(d, color) {
+  if (reduceMotion.matches) return;
+  const svg = $('#tokens'); if (!svg || !d) return;
+  const c = document.createElementNS(NS, 'circle');
+  c.setAttribute('r', '7'); c.setAttribute('fill', color); c.setAttribute('class', 'token');
+  const am = document.createElementNS(NS, 'animateMotion');
+  am.setAttribute('dur', '0.9s'); am.setAttribute('path', d); am.setAttribute('fill', 'freeze'); am.setAttribute('begin', 'indefinite');
+  am.setAttribute('calcMode', 'spline'); am.setAttribute('keyTimes', '0;1'); am.setAttribute('keySplines', '0.77 0 0.175 1');
+  c.appendChild(am); svg.appendChild(c);
+  try { am.beginElement(); } catch { /* SMIL unsupported */ }
+  setTimeout(() => c.remove(), 1100);
+}
+
+function flyFor(e) {
+  if (view() !== 'live' || !S) return;
+  const L = layout();
+  const pool = e.pool || S.tasks.find((t) => t.id === e.task)?.pool;
+  const color = pool ? agent(pool).color : '#4f6bff';
+  if (e.type === 'inbox_added') fly(PATHS.youOpus(L), '#7b5cff');
+  else if (e.type === 'task_proposed' || e.type === 'task_approved') fly(PATHS.opusDisp(L), '#4f6bff');
+  else if (e.type === 'run_started' && L.agents[pool]) fly(PATHS.dispAgent(L, pool), color);
+  else if (e.type === 'stage' && e.stage === 'reviewing' && L.agents[pool]) fly(PATHS.agentReview(L, pool), '#8b5cf6');
+  else if (e.type === 'stage' && e.stage === 'fixing' && L.agents[pool]) fly(PATHS.reviewAgent(L, pool), '#f97316');
+  else if (e.type === 'run_finished' && e.status === 'review') fly(PATHS.reviewDone(L), '#10b981');
+}
+
+function metricTiles() {
+  const m = S.metrics || {};
+  const credit = m.sdk_credit_usd;
+  const pct = credit ? Math.min(100, Math.round((m.month_cost_usd / credit) * 100)) : 0;
+  const money = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });
+  const tile = (s, ic, val, lbl, extra = '') => `<div class="card kpi" style="${sv(s)}"><span class="ico">${icon(ic)}</span><span class="val num">${val}</span><span class="lbl">${lbl}</span>${extra}</div>`;
+  return `<section class="kpis" aria-label="Efficiency">
+    ${tile('done', 'checkCircle', m.first_try_pct === null || m.first_try_pct === undefined ? '–' : `${m.first_try_pct}%`, m.runs ? `pass first try (${nf.format(m.runs)} runs)` : 'first-try pass rate (no runs yet)')}
+    ${tile('review', 'retry', nf.format(m.auto_fixed || 0), 'fixed by the loop, not by you')}
+    ${tile('running', 'play', m.avg_minutes === null || m.avg_minutes === undefined ? '–' : `${m.avg_minutes} min`, 'average run')}
+    ${tile('needs_input', 'coins', money.format(m.month_cost_usd || 0), credit ? `of ${money.format(credit)} Claude credit this month` : 'Claude spend this month', credit ? `<span class="credit"><i style="width:${pct}%"></i></span>` : '')}
+  </section>`;
+}
+
+function consoleCard() {
+  const running = tasksIn(['running']);
+  if (!running.find((t) => t.id === consoleTask)) consoleTask = running[0]?.id || null;
+  if (!running.length) return `<section class="card" id="console-card"><div class="card-head"><h2>${icon('terminal')}Live console</h2></div><div class="card-body">${emptyState('terminal', 'Nothing running right now', 'When a task starts, its output streams here as the agent works.', 'running')}</div></section>`;
+  const t = running.find((x) => x.id === consoleTask);
+  const st = t.stage?.stage || 'working';
+  const idx = STAGES.findIndex(([k]) => k === st);
+  return `<section class="card" id="console-card"><div class="card-head"><h2>${icon('terminal')}Live console</h2>
+      <div class="tabs-mini">${running.map((x) => `<button type="button" class="${x.id === consoleTask ? 'on' : ''}" data-console="${x.id}" style="--a:${agent(x.pool).color}"><span class="sw"></span>${x.id}</button>`).join('')}</div></div>
+    <div class="card-body">
+      <div class="stepper">${STAGES.map(([k, l], i) => `<span class="step ${i < idx ? 'past' : ''} ${i === idx ? 'now' : ''}">${l}</span>`).join('')}<span class="sub" style="margin-left:auto">${esc(agent(t.pool).name)} · <span data-since="${esc(t.run?.started || '')}">${t.run?.started ? elapsed(t.run.started) : ''}</span></span></div>
+      <p class="row-title" style="margin:10px 0"><span class="tid">${t.id}</span><span class="t">${esc(t.title)}</span></p>
+      <pre class="console" id="console" aria-live="off">${esc(logBuf.get(t.id) || 'Waiting for output…')}</pre>
+    </div></section>`;
+}
+
+function dagCard() {
+  const xs = live().filter((t) => t.status !== 'done' || (t.depends_on || []).length || S.tasks.some((y) => (y.depends_on || []).includes(t.id)));
+  if (!xs.length) return `<section class="card"><div class="card-head"><h2>${icon('graph')}Dependency graph</h2></div><div class="card-body">${emptyState('graph', 'No task graph yet', 'When Opus splits work into steps, you’ll see what runs after what.', 'review')}</div></section>`;
+  const byId = Object.fromEntries(xs.map((t) => [t.id, t]));
+  const depth = {};
+  const d = (t, seenSet = new Set()) => {
+    if (depth[t.id] !== undefined) return depth[t.id];
+    if (seenSet.has(t.id)) return 0; seenSet.add(t.id);
+    const ps = (t.depends_on || []).map((p) => byId[p]).filter(Boolean);
+    depth[t.id] = ps.length ? Math.max(...ps.map((p) => d(p, seenSet))) + 1 : 0;
+    return depth[t.id];
+  };
+  xs.forEach((t) => d(t));
+  const cols = [];
+  xs.sort((a, b) => a.project.localeCompare(b.project) || Number(a.id.slice(1)) - Number(b.id.slice(1))).forEach((t) => (cols[depth[t.id]] ||= []).push(t));
+  const W = 230; const H = 56; const GX = 64; const GY = 14; const PAD = 14;
+  const pos = {};
+  cols.forEach((c, i) => c.forEach((t, j) => { pos[t.id] = { x: PAD + i * (W + GX), y: PAD + j * (H + GY) }; }));
+  const width = PAD * 2 + cols.length * W + (cols.length - 1) * GX;
+  const height = PAD * 2 + Math.max(...cols.map((c) => c.length)) * (H + GY) - GY;
+  const edges = xs.flatMap((t) => (t.depends_on || []).filter((p) => pos[p]).map((p) => {
+    const a = pos[p]; const b = pos[t.id];
+    return `<path d="${curve(a.x + W, a.y + H / 2, b.x - 4, b.y + H / 2)}" class="dag-edge ${byId[p].status === 'done' ? 'met' : ''}" marker-end="url(#dagarr)"/>`;
+  })).join('');
+  const nodes = xs.map((t) => {
+    const { x, y } = pos[t.id];
+    const title = t.title.length > 28 ? `${t.title.slice(0, 27)}…` : t.title;
+    return `<g class="dag-node" data-act="open" data-id="${t.id}" style="${sv(t.status)};--a:${agent(t.pool).color}" transform="translate(${x} ${y})">
+      <rect width="${W}" height="${H}" rx="12"/><rect width="5" height="${H}" rx="2.5" class="bar"/>
+      <text x="16" y="23" class="nm">${t.id} · ${esc(title)}</text>
+      <text x="16" y="41" class="st">${STATUS[t.status].label} · ${esc(agent(t.pool).name)}</text></g>`;
+  }).join('');
+  return `<section class="card"><div class="card-head"><h2>${icon('graph')}Dependency graph</h2></div><div class="card-body"><div class="dag-wrap">
+    <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Task dependency graph"><defs><marker id="dagarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#94a3b8"/></marker></defs>${edges}${nodes}</svg></div></div></section>`;
+}
+
+function mixCard() {
+  const m = S.metrics || {};
+  const roles = Object.entries(m.cost_by_role || {}).sort((a, b) => b[1].cost_usd - a[1].cost_usd);
+  const money = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
+  const max = Math.max(0.0001, ...roles.map(([, v]) => v.cost_usd));
+  const tier = [['Opus', 'plans from your hints', '#7b5cff'], ['Sonnet', 'reviews every run, hardest code', '#4f6bff'], ['Haiku', 'explains failures, routine client work', '#10b981'], ['Gemini', 'main coder via Antigravity (Google quota)', '#06b6d4'], ['OpenCode free', 'routine work on your own projects', '#94a3b8']];
+  return `<section class="card"><div class="card-head"><h2>${icon('coins')}Model mix</h2></div><div class="card-body">
+    <ul class="tiers">${tier.map(([n, d, c]) => `<li><span class="sw" style="background:${c}"></span><b>${n}</b><span>${d}</span></li>`).join('')}</ul>
+    ${roles.length ? `<div class="spend">${roles.map(([k, v]) => `<div class="spend-row"><span>${esc(ROLE_LABEL[k] || k)}</span><span class="spend-bar"><i style="width:${Math.max(3, (v.cost_usd / max) * 100)}%"></i></span><span class="num">${money.format(v.cost_usd)} · ${nf.format(v.runs)} run${v.runs === 1 ? '' : 's'}</span></div>`).join('')}</div>`
+      : '<p class="sub">Claude spend per model appears here after the first runs. Antigravity and OpenCode don’t report tokens; their runs count on the AI team cards.</p>'}
+  </div></section>`;
+}
+
+function renderLive(main) {
+  if (main.dataset.live !== '1') {
+    main.dataset.live = '1';
+    main.innerHTML = `<div id="lv-metrics"></div>
+      <section class="card"><div class="card-head"><h2>${icon('live')}Live flow</h2><span class="sub" id="lv-status"></span></div>
+        <div class="card-body"><div class="scene-wrap"><div id="lv-scene"></div><svg id="tokens" class="tokens" aria-hidden="true"></svg></div></div></section>
+      <div class="cols"><div class="stack" id="lv-left"></div><div class="stack" id="lv-right"></div></div>
+      <div id="lv-dag"></div>`;
+  }
+  $('#lv-metrics').innerHTML = metricTiles();
+  $('#lv-scene').innerHTML = scene();
+  $('#tokens').setAttribute('viewBox', `0 0 1000 ${layout().H}`);
+  $('#lv-status').innerHTML = `<span class="live-dot"></span> ${streamOk ? 'Live' : 'Reconnecting…'}`;
+  const pre = $('#console');
+  const stick = !pre || pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+  $('#lv-left').innerHTML = consoleCard();
+  $('#lv-right').innerHTML = mixCard();
+  $('#lv-dag').innerHTML = dagCard();
+  const pre2 = $('#console'); if (pre2 && stick) pre2.scrollTop = pre2.scrollHeight;
+}
+
+function appendLog(task, text) {
+  const cur = (logBuf.get(task) || '') + text;
+  logBuf.set(task, cur.length > 30000 ? cur.slice(-30000) : cur);
+  if (task !== consoleTask) return;
+  const pre = $('#console'); if (!pre) return;
+  const stick = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+  pre.textContent = logBuf.get(task);
+  if (stick) pre.scrollTop = pre.scrollHeight;
+}
+
+// Live stream: events trigger an immediate refresh and a token flight; logs stream into the console.
+let streamOk = false;
+let refreshTimer = null;
+function connectStream() {
+  if (!('EventSource' in window)) return;
+  const es = new EventSource('/api/stream');
+  es.addEventListener('hello', () => { streamOk = true; const s2 = $('#lv-status'); if (s2) s2.innerHTML = '<span class="live-dot"></span> Live'; });
+  es.addEventListener('ev', (m) => {
+    const e = JSON.parse(m.data);
+    flyFor(e);
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => refresh(true), 120);
+  });
+  es.addEventListener('log', (m) => { const { task, text } = JSON.parse(m.data); appendLog(task, text); });
+  es.onerror = () => { streamOk = false; };
+}
+
+// Tick the elapsed timers once a second without re-rendering anything.
+setInterval(() => {
+  for (const el of document.querySelectorAll('[data-since]')) if (el.dataset.since) el.textContent = elapsed(el.dataset.since);
+}, 1000);
 
 /* ---------- Detail drawer ---------- */
 const dlg = $('#detail');
@@ -472,6 +717,13 @@ document.addEventListener('click', async (ev) => {
     $('#main').focus({ preventScroll: true }); window.scrollTo({ top: 0 });
     return;
   }
+  const ct = ev.target.closest('[data-console]');
+  if (ct) {
+    consoleTask = ct.dataset.console;
+    if (!logBuf.has(consoleTask)) { try { const r = await api(`/api/tasks/${consoleTask}/log`); logBuf.set(consoleTask, r.text); } catch { /* stream will fill it */ } }
+    renderLive($('#main'));
+    return;
+  }
   const chip = ev.target.closest('[data-chip]');
   if (chip) { submitText(chip.dataset.chip); return; }
   const su = ev.target.closest('[data-set-usage]');
@@ -482,7 +734,7 @@ document.addEventListener('click', async (ev) => {
     return;
   }
   const el = ev.target.closest('[data-act]');
-  if (!el) return;
+  if (!el || !el.dataset.act) return;
   const { act, id } = el.dataset;
   if (act === 'open') { location.hash = id; return; }
   if (act === 'close') { closeDetail(); return; }
@@ -536,4 +788,5 @@ window.addEventListener('popstate', () => { seen.clear(); firstRender = true; re
 window.addEventListener('hashchange', syncHash);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 refresh(true).then(syncHash);
-setInterval(refresh, 5000);
+connectStream();
+setInterval(refresh, 10000); // safety net; the stream does the real-time work

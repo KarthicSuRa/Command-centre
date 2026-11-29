@@ -27,6 +27,24 @@ the dashboard or the terminal.
 | `config/` | Pools (reset clocks), workers (CLI commands), routing and budgets |
 | `.claude/` | Planner skill, reviewer and log-reader subagents, deny rules |
 
+## How work flows (v0.4)
+
+1. Opus turns your hint into task cards (it can fan out reading to Haiku `researcher` subagents).
+2. You approve. The dispatcher starts the task on the right subscription, in its own worktree.
+3. The worker runs, then your project's checks run.
+4. **Sonnet reviews** the diff against the task's "done when" list.
+5. If checks fail or the reviewer asks for a fix, the worker gets **one automatic retry** with that feedback.
+6. Still failing? **Haiku explains why** in two sentences, and the task comes to you.
+
+Model tiers: Opus plans · Sonnet reviews and takes the hardest code · Haiku explains failures and does
+routine work on client code · Gemini (Antigravity) is the main coder · OpenCode free covers your own
+projects. Change any of this in `config/settings.yaml` (`loop`, `routing`, `routing_fallback`).
+
+The **Live** view shows it happening: work flowing You → Opus → dispatcher → each subscription →
+review → done, agents glowing while busy, the worker's output streaming in a console, the dependency
+graph, and efficiency numbers (first-try pass rate, fixes made by the loop, average run time, Claude
+spend against your monthly credit, spend per model).
+
 ## Safety model
 
 - **Approval is cryptographic, not polite.** An approval is an HMAC of the task's content, signed with a
@@ -134,7 +152,7 @@ Accept the task when you're happy.
 
 ## Tests
 
-`npm test` runs 25 tests covering the approval gate, data-class guard, dispatcher, MCP surface and
+`npm test` runs 29 tests covering the approval gate, data-class guard, dispatcher, MCP surface and
 bot commands and the dashboard API.
 
 ## Roadmap

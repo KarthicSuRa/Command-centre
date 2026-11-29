@@ -111,14 +111,72 @@ function runProcess(cmd, args, { cwd, env, logFile, minutes }) {
   });
 }
 
+// Claude CLI with `--output-format json` ends with one JSON result object.
+export function parseClaudeJson(out) {
+  const lines = out.trim().split('\n').reverse();
+  for (const l of lines) {
+    const t = l.trim();
+    if (!t.startsWith('{') || !t.includes('"type"')) continue;
+    try { const j = JSON.parse(t); if (j.type === 'result' || 'total_cost_usd' in j) return j; } catch { /* keep looking */ }
+  }
+  return null;
+}
+
+function usageOf(out, extra) {
+  const j = parseClaudeJson(out);
+  if (!j) return null;
+  const u = j.usage || {};
+  return {
+    cost_usd: Number(j.total_cost_usd ?? j.cost_usd ?? 0),
+    input_tokens: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0),
+    output_tokens: u.output_tokens || 0,
+    ...extra,
+  };
+}
+
+const textOf = (out) => parseClaudeJson(out)?.result ?? out;
+const tail = (s, n = 4000) => (s.length > n ? `…${s.slice(-n)}` : s);
+const shell = (c) => (process.platform === 'win32' ? ['cmd.exe', ['/d', '/s', '/c', c]] : ['sh', ['-c', c]]);
+
+function header(logFile, text) {
+  fs.appendFileSync(logFile, `\n[cc] ── ${text} ── ${new Date().toISOString()}\n`);
+}
+
+// Run a helper model (reviewer, triage) and report usage.
+async function helper(name, prompt, { task, cwd, logFile, minutes }) {
+  const w = config().workers[name];
+  if (!w?.command?.length) return { skipped: `no worker "${name}" configured` };
+  const vars = { prompt, turns: 8, model: w.model || '', task_id: task.id, worktree: cwd };
+  const [cmd, ...args] = w.command.map((a) => fill(a, vars));
+  const res = await runProcess(cmd, args, { cwd, env: workerEnv(w), logFile, minutes });
+  const usage = usageOf(res.out, { task: task.id, pool: w.pool, worker: name, role: name });
+  if (usage) emit('run_usage', usage);
+  if (res.error || res.timedOut || res.code !== 0) return { skipped: res.error || (res.timedOut ? 'timed out' : `exit ${res.code}`) };
+  const text = textOf(res.out);
+  fs.appendFileSync(logFile, `\n[cc] ${name} says:\n${String(text).trim()}\n`); // readable in the live console
+  return { text };
+}
+
+function reviewPrompt(task, diff, checks) {
+  return [
+    `You are reviewing task ${task.id}: "${task.title}". Do not edit anything.`,
+    '', '## Acceptance criteria', ...task.acceptance.map((a) => `- ${a}`),
+    '', '## Checks', checks.length ? checks.map((c) => `- ${c.cmd}: ${c.ok ? 'passed' : 'failed'}`).join('\n') : '- none configured',
+    '', '## Diff', '```diff', tail(diff || '(no changes)', 30000), '```',
+    '', 'For each criterion say met / not met in one line. Then end with exactly one line:',
+    'VERDICT: PASS   (all criteria met)',
+    'or',
+    'VERDICT: FIX <the specific changes still needed, one paragraph>',
+  ].join('\n');
+}
+
 export async function runTask(task) {
   const cfg = config();
+  const loop = { review: true, reviewer: 'claude-reviewer', triage: 'claude-triage', max_fix_attempts: 1,
+    review_types: ['implement', 'test', 'boilerplate'], ...(cfg.loop || {}) };
   const project = getProject(task.project);
   const worker = cfg.workers[task.worker];
-  if (!project || !worker) {
-    setStatus(task.id, 'failed', { note: 'project or worker missing from config' });
-    return;
-  }
+  if (!project || !worker) { setStatus(task.id, 'failed', { note: 'project or worker missing from config' }); return; }
 
   // Human tasks: nothing to launch, it's your turn.
   if (!worker.command || worker.command.length === 0) {
@@ -127,56 +185,99 @@ export async function runTask(task) {
   }
 
   let ws;
-  try {
-    ws = prepareWorkspace(task, project);
-  } catch (e) {
-    setStatus(task.id, 'failed', { note: `workspace: ${e.message}` });
-    return;
-  }
+  try { ws = prepareWorkspace(task, project); } catch (e) { setStatus(task.id, 'failed', { note: `workspace: ${e.message}` }); return; }
 
-  const prompt = buildPrompt(task, project);
-  fs.writeFileSync(path.join(ws.runDir, 'prompt.md'), prompt);
-  const vars = { prompt, turns: task.budget.turns, model: task.model || worker.model || '', task_id: task.id, worktree: ws.cwd };
-  const [cmd, ...rest] = worker.command.map((a) => fill(a, vars));
   const logFile = path.join(ws.runDir, 'log.txt');
   const started = new Date().toISOString();
-
-  setStatus(task.id, 'running', { run: { started, worker: task.worker, cwd: ws.cwd, branch: ws.branch, log: path.relative(P.root, logFile) } });
+  const base = ws.git ? git(ws.cwd, ['rev-parse', 'HEAD']) : null;
+  const run = { started, worker: task.worker, cwd: ws.cwd, branch: ws.branch, log: path.relative(P.root, logFile), attempts: 0 };
+  setStatus(task.id, 'running', { run });
   emit('run_started', { task: task.id, pool: task.pool, worker: task.worker });
 
-  const res = await runProcess(cmd, rest, { cwd: ws.cwd, env: workerEnv(worker), logFile, minutes: task.budget.minutes });
-  const run = { started, finished: new Date().toISOString(), worker: task.worker, cwd: ws.cwd, branch: ws.branch, log: path.relative(P.root, logFile), exit: res.code };
-  emit('run_finished', { task: task.id, pool: task.pool, exit: res.code, timed_out: !!res.timedOut });
+  const stage = (name, extra = {}) => emit('stage', { task: task.id, pool: task.pool, worker: task.worker, stage: name, ...extra });
+  const finish = (status, note) => {
+    run.finished = new Date().toISOString();
+    emit('run_finished', { task: task.id, pool: task.pool, status, attempts: run.attempts, minutes: Math.round((Date.parse(run.finished) - Date.parse(started)) / 600) / 100 });
+    return setStatus(task.id, status, { run, note });
+  };
+  const triage = async (why) => {
+    if (!loop.triage) return why;
+    stage('triaging');
+    header(logFile, 'triage (Haiku)');
+    const logTail = tail(fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '', 6000);
+    const r = await helper(loop.triage, `A coding agent's run failed (${why}). In at most two sentences: the most likely cause, and the fix. Be concrete.\n\nLog tail:\n${logTail}`, { task, cwd: ws.cwd, logFile, minutes: 3 });
+    return r.text ? `${why}. Why: ${r.text.trim().slice(0, 400)}` : why;
+  };
 
-  const ask = /NEEDS_INPUT:\s*(.+)/.exec(res.out);
-  if (res.error) return setStatus(task.id, 'failed', { run, note: `could not start ${cmd}: ${res.error}` });
-  if (res.timedOut) return setStatus(task.id, 'failed', { run, note: `stopped after ${task.budget.minutes} min budget` });
+  let feedback = '';
+  const maxAttempts = 1 + Math.max(0, loop.max_fix_attempts);
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    run.attempts = attempt;
+    const last = attempt === maxAttempts;
+    stage(attempt === 1 ? 'working' : 'fixing', { attempt });
+    header(logFile, attempt === 1 ? `attempt 1 (${task.worker})` : `fix attempt ${attempt} (${task.worker})`);
+    const prompt = buildPrompt(task, project) + (feedback ? `\n\n## Fix needed (attempt ${attempt})\nYour previous attempt is already committed in this folder. Fix only this:\n${feedback}` : '');
+    fs.writeFileSync(path.join(ws.runDir, `prompt-${attempt}.md`), prompt);
+    const vars = { prompt, turns: task.budget.turns, model: task.model || worker.model || '', task_id: task.id, worktree: ws.cwd };
+    const [cmd, ...args] = worker.command.map((a) => fill(a, vars));
+    const res = await runProcess(cmd, args, { cwd: ws.cwd, env: workerEnv(worker), logFile, minutes: task.budget.minutes });
+    run.exit = res.code;
+    const usage = usageOf(res.out, { task: task.id, pool: task.pool, worker: task.worker, role: 'worker', attempt });
+    if (usage) emit('run_usage', usage);
 
-  // Keep the worker's changes on the task branch for review.
-  if (ws.git) {
-    try {
-      git(ws.cwd, ['add', '-A']);
-      const staged = git(ws.cwd, ['diff', '--cached', '--stat']);
-      if (staged) {
-        git(ws.cwd, ['-c', 'user.name=cc-dispatcher', '-c', 'user.email=cc@localhost', 'commit', '-q', '-m', `cc ${task.id}: ${task.title}`]);
-        run.diffstat = staged.split('\n').pop().trim();
-      } else {
-        run.diffstat = 'no changes';
-      }
-    } catch (e) { run.diffstat = `commit failed: ${e.message.split('\n')[0]}`; }
+    if (res.error) return finish('failed', `could not start ${cmd}: ${res.error}`);
+    if (res.timedOut) return finish('failed', await triage(`stopped after the ${task.budget.minutes} min budget`));
+
+    if (ws.git) {
+      try {
+        git(ws.cwd, ['add', '-A']);
+        if (git(ws.cwd, ['diff', '--cached', '--stat'])) {
+          git(ws.cwd, ['-c', 'user.name=cc-dispatcher', '-c', 'user.email=cc@localhost', 'commit', '-q', '-m', `cc ${task.id}: ${task.title}${attempt > 1 ? ` (fix ${attempt - 1})` : ''}`]);
+        }
+        const stat = git(ws.cwd, ['diff', '--stat', `${base}..HEAD`]);
+        run.diffstat = stat ? stat.split('\n').pop().trim() : 'no changes';
+      } catch (e) { run.diffstat = `commit failed: ${e.message.split('\n')[0]}`; }
+    }
+
+    const ask = /NEEDS_INPUT:\s*([^\n"\\]+)/.exec(textOf(res.out));
+    if (ask) return finish('needs_input', ask[1].trim().slice(0, 500));
+
+    if (res.code !== 0) {
+      if (!last) { feedback = `The run exited with code ${res.code}. Last output:\n${tail(res.out, 3000)}`; continue; }
+      return finish('failed', await triage(`exit code ${res.code}`));
+    }
+
+    // Free checks first: tests, lint, type checks from the project card.
+    stage('checking', { attempt });
+    const checks = [];
+    for (const c of project.checks || []) {
+      header(logFile, `check: ${c}`);
+      const [sh, shArgs] = shell(c);
+      const r = await runProcess(sh, shArgs, { cwd: ws.cwd, env: workerEnv({}), logFile, minutes: 15 });
+      checks.push({ cmd: c, ok: r.code === 0, out: tail(r.out, 2000) });
+    }
+    run.checks = checks.map(({ cmd: c, ok }) => ({ cmd: c, ok }));
+    const failedChecks = checks.filter((c) => !c.ok);
+    if (failedChecks.length) {
+      if (!last) { feedback = `These checks failed:\n${failedChecks.map((c) => `$ ${c.cmd}\n${c.out}`).join('\n\n')}`; continue; }
+      return finish('failed', await triage(`checks failed: ${failedChecks.map((c) => c.cmd).join(', ')}`));
+    }
+
+    // Review: a cheaper model checks the diff against the acceptance criteria.
+    if (!loop.review || !ws.git || !loop.review_types.includes(task.type)) return finish('review', run.diffstat || 'done');
+    stage('reviewing', { attempt });
+    header(logFile, `review (${loop.reviewer})`);
+    const diff = git(ws.cwd, ['diff', `${base}..HEAD`]);
+    const rv = await helper(loop.reviewer, reviewPrompt(task, diff, checks), { task, cwd: ws.cwd, logFile, minutes: 10 });
+    if (rv.skipped) return finish('review', `${run.diffstat}. Automatic review skipped (${rv.skipped}).`);
+    const m = /VERDICT:\s*(PASS|FIX)\s*:?\s*([\s\S]*)$/i.exec(rv.text.trim());
+    const verdict = m ? m[1].toUpperCase() : 'UNCLEAR';
+    const notes = (m?.[2] || rv.text).trim().slice(0, 1500);
+    run.review = { verdict, notes: notes.slice(0, 600), attempt };
+    emit('review_verdict', { task: task.id, pool: task.pool, verdict, attempt });
+    if (verdict === 'PASS') return finish('review', `${run.diffstat}. Reviewer: all criteria met${attempt > 1 ? ` after ${attempt - 1} automatic fix` : ''}.`);
+    if (verdict === 'FIX' && !last) { feedback = notes; continue; }
+    return finish('review', `${run.diffstat}. Reviewer still has concerns: ${notes.slice(0, 300)}`);
   }
-
-  if (ask) return setStatus(task.id, 'needs_input', { run, note: ask[1].trim().slice(0, 500) });
-  if (res.code !== 0) return setStatus(task.id, 'failed', { run, note: `exit code ${res.code}` });
-
-  // Free checks first: tests, lint, type checks from the project card.
-  const checks = [];
-  for (const c of project.checks || []) {
-    const r = await runProcess(process.platform === 'win32' ? 'cmd.exe' : 'sh', process.platform === 'win32' ? ['/d', '/s', '/c', c] : ['-c', c], { cwd: ws.cwd, env: workerEnv({}), logFile, minutes: 15 });
-    checks.push({ cmd: c, ok: r.code === 0 });
-  }
-  run.checks = checks;
-  const failed = checks.filter((c) => !c.ok);
-  if (failed.length) return setStatus(task.id, 'failed', { run, note: `checks failed: ${failed.map((c) => c.cmd).join(', ')}` });
-  return setStatus(task.id, 'review', { run, note: run.diffstat || 'done' });
+  return finish('failed', 'loop ended unexpectedly');
 }

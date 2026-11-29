@@ -10,7 +10,7 @@ import { config } from '../lib/config.js';
 import { listProjects } from '../lib/projects.js';
 import { listTasks, readTask } from '../lib/tasks.js';
 import { capacity, readState } from '../lib/ledger.js';
-import { recent } from '../lib/events.js';
+import { recent, readAll, after } from '../lib/events.js';
 import { handle } from '../bot/commands.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
@@ -38,12 +38,54 @@ function readBody(req) {
   });
 }
 
+// Efficiency numbers, all derived from the event log.
+export function metrics() {
+  const cfg = config();
+  const evs = readAll();
+  const month = new Date().toISOString().slice(0, 7);
+  const finished = evs.filter((e) => e.type === 'run_finished' && e.status);
+  const verdicts = evs.filter((e) => e.type === 'review_verdict');
+  const usage = evs.filter((e) => e.type === 'run_usage' && e.ts.startsWith(month));
+  const sum = (xs, k) => xs.reduce((a, x) => a + (Number(x[k]) || 0), 0);
+  const byRole = {};
+  for (const u of usage) {
+    const k = u.role === 'worker' ? (u.worker || 'worker') : u.role;
+    byRole[k] = byRole[k] || { cost_usd: 0, runs: 0 };
+    byRole[k].cost_usd += Number(u.cost_usd) || 0; byRole[k].runs += 1;
+  }
+  const passedFirst = finished.filter((e) => e.status === 'review' && e.attempts === 1).length;
+  const autoFixed = finished.filter((e) => e.status === 'review' && e.attempts > 1).length;
+  return {
+    runs: finished.length,
+    first_try_pct: finished.length ? Math.round((passedFirst / finished.length) * 100) : null,
+    auto_fixed: autoFixed,
+    failed: finished.filter((e) => e.status === 'failed').length,
+    needs_input: finished.filter((e) => e.status === 'needs_input').length,
+    avg_minutes: finished.length ? Math.round((sum(finished, 'minutes') / finished.length) * 10) / 10 : null,
+    reviews: verdicts.length,
+    review_pass_pct: verdicts.length ? Math.round((verdicts.filter((v) => v.verdict === 'PASS').length / verdicts.length) * 100) : null,
+    month_cost_usd: Math.round(sum(usage, 'cost_usd') * 100) / 100,
+    month_tokens: sum(usage, 'input_tokens') + sum(usage, 'output_tokens'),
+    sdk_credit_usd: cfg.monthly_sdk_credit_usd ?? null,
+    cost_by_role: byRole,
+  };
+}
+
+// Latest pipeline stage per task (working, checking, reviewing, fixing, triaging).
+function stages() {
+  const out = {};
+  for (const e of readAll()) if (e.type === 'stage') out[e.task] = { stage: e.stage, attempt: e.attempt, since: e.ts };
+  return out;
+}
+
 export function state() {
+  const st = stages();
   const tasks = listTasks().map((t) => ({
+    stage: t.status === 'running' ? st[t.id] || { stage: 'working', since: t.run?.started } : undefined,
     id: t.id, title: t.title, project: t.project, type: t.type, worker: t.worker, pool: t.pool,
     status: t.effective_status, risk: t.risk, needs_second_yes: t.needs_second_yes, destructive: t.destructive,
     depends_on: t.depends_on, acceptance: t.acceptance, budget: t.budget, note: t.note,
-    approval_note: t.approval_note, run: t.run, body: (t.body || '').slice(0, 4000), created: t.created, updated: t.updated, priority: t.priority,
+    approval_note: t.approval_note, run: t.run, routing: t.routing, body: (t.body || '').slice(0, 4000), created: t.created, updated: t.updated, priority: t.priority,
   }));
   return {
     now: new Date().toISOString(),
@@ -53,9 +95,45 @@ export function state() {
     projects: listProjects().map(({ notes, ...p }) => p),
     tasks,
     capacity: capacity(),
-    events: recent(60).reverse(),
+    events: recent(80).reverse(),
+    metrics: metrics(),
     inbox: fs.existsSync(P.inbox) ? fs.readdirSync(P.inbox).filter((f) => f.endsWith('.md')).length : 0,
   };
+}
+
+// Server-sent events: new events as they happen, plus live log lines of running tasks.
+function stream(req, res) {
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+  res.write('retry: 3000\n\n');
+  let cursor = after(0).next;
+  const offsets = new Map(); // log file -> bytes already sent
+  const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  send('hello', { at: new Date().toISOString() });
+  const tick = () => {
+    try {
+      const { events, next } = after(cursor);
+      cursor = next;
+      for (const e of events) send('ev', e);
+      for (const t of listTasks({ status: 'running' })) {
+        if (!t.run?.log) continue;
+        const f = path.join(P.root, t.run.log);
+        if (!fs.existsSync(f)) continue;
+        const size = fs.statSync(f).size;
+        const from = offsets.has(f) ? offsets.get(f) : Math.max(0, size - 4000);
+        if (size > from) {
+          const fd = fs.openSync(f, 'r');
+          const buf = Buffer.alloc(Math.min(size - from, 64000));
+          fs.readSync(fd, buf, 0, buf.length, from);
+          fs.closeSync(fd);
+          offsets.set(f, from + buf.length);
+          send('log', { task: t.id, text: buf.toString('utf8') });
+        }
+      }
+    } catch (e) { send('error', { message: e.message }); }
+  };
+  const iv = setInterval(tick, 1000);
+  const ka = setInterval(() => res.write(': keep-alive\n\n'), 15000);
+  req.on('close', () => { clearInterval(iv); clearInterval(ka); });
 }
 
 export function createServer() {
@@ -70,6 +148,7 @@ export function createServer() {
       if (!authorised(req)) return json(res, 401, { error: 'unauthorised' });
       try {
         if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, state());
+        if (req.method === 'GET' && url.pathname === '/api/stream') return stream(req, res);
         if (req.method === 'POST' && url.pathname === '/api/command') {
           const { text } = await readBody(req);
           if (!text || typeof text !== 'string') return json(res, 400, { error: 'text required' });
