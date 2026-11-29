@@ -9,7 +9,10 @@ import path from 'node:path';
 import { P } from './lib/paths.js';
 import { ensureKey, KEY_FILE } from './lib/approval.js';
 
-const [, , cmd, ...rest] = process.argv;
+const [, , rawCmd, ...rest] = process.argv;
+// "doctor." or "Up," still count as the command word.
+const KNOWN = ["init", "up", "doctor", "setup", "demo", "mcp", "mcp-ide", "dispatch", "web", "bot"];
+const cmd = rawCmd && KNOWN.includes(rawCmd.toLowerCase().replace(/[.,;:!]+$/, "")) ? rawCmd.toLowerCase().replace(/[.,;:!]+$/, "") : rawCmd;
 
 function init() {
   for (const d of ['tasks', 'approvals', 'inbox/archive', 'events', 'ledger', 'kb', 'runs']) {
