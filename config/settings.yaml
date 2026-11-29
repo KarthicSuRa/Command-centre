@@ -38,5 +38,6 @@ planner:
   model: opus
 
 web:
+  owner: Karthic        # shown in the dashboard greeting
   host: 127.0.0.1      # expose to your phone with `tailscale serve 7878`
   port: 7878

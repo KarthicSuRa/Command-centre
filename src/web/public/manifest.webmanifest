@@ -3,7 +3,7 @@
   "short_name": "Command",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#edf0f3",
-  "theme_color": "#17222d",
+  "background_color": "#f4f6fb",
+  "theme_color": "#ffffff",
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
 }

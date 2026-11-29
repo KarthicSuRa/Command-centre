@@ -41,6 +41,12 @@ loadDotEnv();
 
 switch (cmd) {
   case 'init': init(); break;
+  case 'demo': {
+    const { seedDemo, clearDemo } = await import('./lib/demo.js');
+    if (rest[0] === 'clear') console.log(`Removed ${clearDemo()} sample tasks.`);
+    else console.log(`Added ${seedDemo()} sample tasks. They are never run. Remove them with: node src/cli.js demo clear`);
+    break;
+  }
   case 'mcp': await import('./mcp/server.js'); break;
   case 'dispatch': (await import('./dispatcher/index.js')).loop(); break;
   case 'web': (await import('./web/server.js')).startWeb(); break;
@@ -53,7 +59,7 @@ switch (cmd) {
     break;
   }
   case undefined: case '-h': case '--help':
-    console.log('Usage: cc init | up | dispatch | web | bot | mcp | <command words, e.g. "status", "go 12", "plan: ...">');
+    console.log('Usage: cc init | up | demo [clear] | dispatch | web | bot | mcp | <command words, e.g. "status", "go 12", "plan: ...">');
     break;
   default: {
     const { handle } = await import('./bot/commands.js');

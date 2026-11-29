@@ -9,18 +9,19 @@ const active = new Map(); // task id -> promise
 
 export function recoverOrphans() {
   for (const t of listTasks({ status: 'running' })) {
-    if (!active.has(t.id)) setStatus(t.id, 'failed', { note: 'dispatcher restarted during the run; retry when ready' });
+    if (!active.has(t.id) && t.proposed_by !== 'demo') setStatus(t.id, 'failed', { note: 'dispatcher restarted during the run; retry when ready' });
   }
 }
 
 export function pickNext(now = new Date()) {
   const pools = Object.fromEntries(capacity(now).map((p) => [p.id, p]));
   const ready = listTasks()
-    .filter((t) => t.effective_status === 'approved' && t.approval_verified && depsDone(t) && !active.has(t.id));
+    .filter((t) => t.effective_status === 'approved' && t.approval_verified && depsDone(t) && !active.has(t.id))
+    .filter((t) => t.proposed_by !== 'demo'); // sample tasks are for looking at, never for running
   ready.sort((a, b) => (Number(pools[b.pool]?.burn_down) - Number(pools[a.pool]?.burn_down))
     || (a.priority - b.priority) || (Number(a.id.slice(1)) - Number(b.id.slice(1))));
   const running = {};
-  for (const t of listTasks({ status: 'running' })) running[t.pool] = (running[t.pool] || 0) + 1;
+  for (const t of listTasks({ status: 'running' }).filter((x) => x.proposed_by !== 'demo')) running[t.pool] = (running[t.pool] || 0) + 1;
   const picks = [];
   for (const t of ready) {
     const cap = pools[t.pool]?.max_parallel ?? 1;

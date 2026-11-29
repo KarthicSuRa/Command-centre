@@ -107,6 +107,10 @@ systemctl --user daemon-reload && systemctl --user enable --now command-centre
 sudo loginctl enable-linger $USER
 ```
 
+## Try it with sample tasks
+
+`node src/cli.js demo` puts nine sample tasks on the board (never run), and `node src/cli.js demo clear` removes them.
+
 ## Daily use
 
 Say what you need in a line; Opus replies with task cards.

@@ -98,3 +98,11 @@ test('pause stops dispatching', async () => {
   assert.deepEqual(await D.tick(), []);
   updateState((s) => { s.paused = false; });
 });
+
+test('demo tasks are never dispatched', async () => {
+  const { seedDemo, clearDemo } = await import('../src/lib/demo.js');
+  seedDemo();
+  const started = await D.tick(); await D.drain();
+  assert.deepEqual(started.filter((id) => T.readTask(id)?.proposed_by === 'demo'), []);
+  assert.ok(clearDemo() >= 9);
+});

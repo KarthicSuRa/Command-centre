@@ -27,6 +27,7 @@ export function contentHash(data, body) {
 }
 
 function nextId() {
+  fs.mkdirSync(P.tasks, { recursive: true });
   const counter = path.join(P.tasks, '.counter');
   let n = 0;
   try { n = parseInt(fs.readFileSync(counter, 'utf8'), 10) || 0; } catch { /* first */ }

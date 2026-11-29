@@ -3,74 +3,48 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="theme-color" content="#edf0f3" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#121c25" media="(prefers-color-scheme: dark)">
   <title>Command Centre</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="preload" href="/fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/fonts/barlow-semi-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/plus-jakarta-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/plus-jakarta-sans-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
-  <header class="masthead">
-    <div class="ident">
-      <svg class="mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-        <rect x="11" y="2" width="10" height="28" rx="5" fill="currentColor"/>
-        <circle cx="16" cy="9" r="3" fill="var(--signal)"/>
-        <circle cx="16" cy="16" r="3" fill="var(--ground)"/>
-        <circle cx="16" cy="23" r="3" fill="var(--ground)"/>
-      </svg>
-      <div>
-        <h1>Command Centre</h1>
-        <p id="pulse" class="pulse" aria-live="polite">Connecting…</p>
+  <div class="app">
+    <aside class="sidebar" aria-label="Main navigation">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="34" height="34"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f6bff"/><stop offset="1" stop-color="#a24bff"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#lg)"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="#fff" stroke-width="2.4"/><circle cx="16" cy="16" r="2.6" fill="#fff"/><path d="M16 4.5v4M16 23.5v4M4.5 16h4M23.5 16h4" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </span>
+        <span class="brand-name">Command Centre</span>
       </div>
+      <nav class="nav" id="nav"></nav>
+      <div class="sidebar-foot" id="dispatch-status"></div>
+    </aside>
+
+    <div class="main-col">
+      <header class="topbar">
+        <div class="hello">
+          <h1 id="greeting">Good day</h1>
+          <p id="today" class="sub"></p>
+        </div>
+        <button id="pause" class="switch" type="button" role="switch" aria-checked="true">
+          <span class="track" aria-hidden="true"><span class="knob"></span></span>
+          <span class="switch-label">Dispatching</span>
+        </button>
+      </header>
+      <main id="main" tabindex="-1"></main>
     </div>
-    <button id="pause" class="btn quiet" type="button">Pause Dispatching</button>
-  </header>
+  </div>
 
-  <form id="cmd" class="command" autocomplete="off">
-    <label for="cmd-input" class="sr-only">Message to Opus or a command</label>
-    <input id="cmd-input" name="command" type="text" spellcheck="true" autocomplete="off" enterkeyhint="send"
-      placeholder="Tell Opus what you need, or type a command like “go 12”…">
-    <button class="btn primary" type="submit">Send</button>
-  </form>
-
-  <main id="main">
-    <section class="waiting" aria-labelledby="waiting-h">
-      <h2 id="waiting-h">Waiting for you</h2>
-      <div id="waiting" class="waiting-list"></div>
-    </section>
-
-    <section class="line-section" aria-labelledby="line-h">
-      <div class="section-head">
-        <h2 id="line-h">The line</h2>
-        <p class="hint">Every live task, on the track of the subscription doing it. Select a task for details.</p>
-      </div>
-      <div id="line" class="line-scroll"></div>
-    </section>
-
-    <div class="split">
-      <section aria-labelledby="cap-h">
-        <h2 id="cap-h">Capacity before reset</h2>
-        <div id="capacity"></div>
-      </section>
-      <section aria-labelledby="act-h">
-        <h2 id="act-h">Recent activity</h2>
-        <ol id="activity" class="activity"></ol>
-      </section>
-    </div>
-
-    <section aria-labelledby="proj-h">
-      <h2 id="proj-h">Projects</h2>
-      <div id="projects" class="table-wrap"></div>
-    </section>
-  </main>
+  <nav class="tabbar" id="tabbar" aria-label="Sections"></nav>
 
   <dialog id="detail" aria-labelledby="detail-title">
     <div class="grabber" aria-hidden="true"></div>
@@ -78,7 +52,6 @@
   </dialog>
 
   <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
-
   <script type="module" src="/app.js"></script>
 </body>
 </html>

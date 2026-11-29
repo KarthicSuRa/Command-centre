@@ -48,6 +48,7 @@ export function state() {
   return {
     now: new Date().toISOString(),
     paused: !!readState().paused,
+    owner: config().web?.owner || '',
     planner_mode: config().planner?.mode || 'interactive',
     projects: listProjects().map(({ notes, ...p }) => p),
     tasks,
