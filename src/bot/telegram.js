@@ -4,7 +4,7 @@ import { handle, card, buttonsFor } from './commands.js';
 import { readTask } from '../lib/tasks.js';
 import { after } from '../lib/events.js';
 import { readState, updateState } from '../lib/ledger.js';
-import { explain } from './doctor.js';
+import { explain, netReason, explainNet } from './doctor.js';
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const OWNER = String(process.env.TELEGRAM_OWNER_ID || '');
@@ -93,8 +93,9 @@ export async function startBot() {
     await send('Command Centre is online. Send /start for commands.');
     console.log(`[bot] @${me.username} online; sent you a hello`);
   } catch (e) {
-    console.error(`[bot] ${e.message}`);
-    const fix = explain(e.message);
+    const reason = e.message === 'fetch failed' ? netReason(e) : e.message;
+    console.error(`[bot] ${reason}`);
+    const fix = explainNet(reason) || explain(e.message);
     console.error(`[bot] → ${fix || 'Run: node src/cli.js doctor'}`);
   }
   await Promise.all([poller(), notifier()]);

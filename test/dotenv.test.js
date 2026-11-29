@@ -35,3 +35,11 @@ test('doctor helpers', () => {
   assert.match(explain('Bad Request: chat not found'), /press Start/);
   assert.match(explain('Conflict: terminated by other getUpdates request'), /Another copy/);
 });
+
+test('network reasons are explained', async () => {
+  const { netReason, explainNet } = await import('../src/bot/doctor.js');
+  const e = new TypeError('fetch failed'); e.cause = { code: 'SELF_SIGNED_CERT_IN_CHAIN', message: 'self-signed certificate in certificate chain' };
+  assert.match(netReason(e), /SELF_SIGNED/);
+  assert.match(explainNet(netReason(e)), /use-system-ca/);
+  assert.match(explainNet('UND_ERR_CONNECT_TIMEOUT'), /proxy/);
+});

@@ -14,6 +14,20 @@ export function explain(description = '') {
   return '';
 }
 
+// "fetch failed" hides the real reason; dig it out of e.cause.
+export function netReason(e) {
+  const c = e?.cause || {};
+  return [c.code, c.message].filter(Boolean).join(': ') || e?.message || 'unknown';
+}
+
+export function explainNet(reason) {
+  const r = reason.toUpperCase();
+  if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER/.test(r)) return 'Your network inspects secure traffic with its own certificate (common on company laptops). Run once more with: node --use-system-ca src\\cli.js doctor   (Node 22.15+). If that works, use --use-system-ca for "up" too.';
+  if (/ENOTFOUND|EAI_AGAIN/.test(r)) return 'This PC cannot look up api.telegram.org. Either there is no internet, or you must go through a company proxy (see below).';
+  if (/ETIMEDOUT|ECONNREFUSED|ECONNRESET|UND_ERR_CONNECT_TIMEOUT|ENETUNREACH/.test(r)) return 'The connection to api.telegram.org was blocked or timed out. On a company network this usually means a proxy is required, or Telegram is blocked by IT policy.';
+  return '';
+}
+
 async function tg(token, method, body) {
   const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}),
@@ -42,7 +56,15 @@ export async function doctor(env, root, out) {
   ok(`Owner ID ${owner}`);
 
   let me;
-  try { me = await tg(token, 'getMe'); } catch (e) { return bad(`Telegram: ${e.message}`, explain(e.message)); }
+  try { me = await tg(token, 'getMe'); } catch (e) {
+    if (e.tg) return bad(`Telegram: ${e.message}`, explain(e.message));
+    const reason = netReason(e);
+    bad(`Cannot reach api.telegram.org (${reason})`, explainNet(reason) || explain(e.message));
+    const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
+    out(`    Node ${process.version}; HTTPS_PROXY ${proxy ? 'is set' : 'is not set'}${proxy && !process.env.NODE_USE_ENV_PROXY ? ', but NODE_USE_ENV_PROXY=1 is not (Node only uses the proxy with it, Node 24+)' : ''}.`);
+    out('    Test in a browser on this PC: https://api.telegram.org — a page saying 404 means Telegram is reachable from the browser.');
+    return false;
+  }
   ok(`Token works: bot is @${me.username}`);
 
   try {
