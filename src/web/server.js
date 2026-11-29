@@ -14,7 +14,7 @@ import { recent } from '../lib/events.js';
 import { handle } from '../bot/commands.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const TOKEN = process.env.CC_WEB_TOKEN || '';
 
 function authorised(req) {
@@ -43,7 +43,7 @@ export function state() {
     id: t.id, title: t.title, project: t.project, type: t.type, worker: t.worker, pool: t.pool,
     status: t.effective_status, risk: t.risk, needs_second_yes: t.needs_second_yes, destructive: t.destructive,
     depends_on: t.depends_on, acceptance: t.acceptance, budget: t.budget, note: t.note,
-    approval_note: t.approval_note, run: t.run, created: t.created, updated: t.updated, priority: t.priority,
+    approval_note: t.approval_note, run: t.run, body: (t.body || '').slice(0, 4000), created: t.created, updated: t.updated, priority: t.priority,
   }));
   return {
     now: new Date().toISOString(),

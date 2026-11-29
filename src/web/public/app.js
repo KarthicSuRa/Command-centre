@@ -1,222 +1,341 @@
-const $ = (s) => document.querySelector(s);
+const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const COLS = [
-  ['proposed', 'Waiting for you'], ['approved', 'Approved'], ['running', 'Running'],
-  ['needs_input', 'Needs input'], ['review', 'Review'], ['failed', 'Failed'], ['done', 'Done'],
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+const STATIONS = [
+  ['proposed', 'Proposed'], ['approved', 'Approved'], ['running', 'Running'], ['review', 'Review'], ['done', 'Done'],
 ];
-const LABEL = Object.fromEntries(COLS);
+const STATUS_WORDS = {
+  proposed: 'Waiting for your go', approved: 'Approved, queued', running: 'Running', review: 'Ready to review',
+  needs_input: 'Needs your answer', failed: 'Failed', done: 'Done', dropped: 'Dropped',
+};
+// Held tasks wait at the Running station behind a red signal.
+const stationOf = (s) => (s === 'needs_input' || s === 'failed' ? 'running' : s);
+
+const fmtNum = new Intl.NumberFormat();
+const fmtReset = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+const fmtDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'short' });
+
 let S = null;
+let lastJson = '';
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
-  if (r.status === 401) throw new Error('Not signed in: open the dashboard once with ?token=YOUR_TOKEN');
+  if (r.status === 401) throw new Error('This device isn’t signed in. Open the dashboard once with ?token=YOUR_TOKEN.');
+  if (!r.ok) throw new Error(`The server answered ${r.status}. Check that “cc up” is running.`);
   return r.json();
 }
 
 function say(text) {
   const el = $('#reply');
-  el.textContent = text;
+  el.textContent = text || '';
   el.hidden = !text;
 }
 
-async function act(id, verb) {
-  const r = await api(`/api/tasks/${id}/${verb}`, { method: 'POST' });
-  say(r.text);
-  refresh();
-}
-
-function rel(iso) {
+function ago(iso) {
   if (!iso) return '';
-  const s = (Date.now() - new Date(iso)) / 1000;
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
-  return `${Math.round(s / 86400)}d ago`;
+  const s = Math.round((new Date(iso) - Date.now()) / 1000);
+  const a = Math.abs(s);
+  if (a < 60) return rtf.format(0, 'second').replace(/^in /, '');
+  if (a < 3600) return rtf.format(Math.round(s / 60), 'minute');
+  if (a < 86400) return rtf.format(Math.round(s / 3600), 'hour');
+  return rtf.format(Math.round(s / 86400), 'day');
 }
 
-function inHours(h) {
-  if (h === null || h === undefined) return 'no reset';
-  return h < 48 ? `${Math.round(h)}h` : `${Math.round(h / 24)}d`;
-}
+const laneName = (p) => (p.id === 'human' ? 'You' : p.label.replace(/^Antigravity, Google account /, 'Antigravity '));
+const projectName = (slug) => S.projects.find((p) => p.slug === slug)?.name || slug;
+const poolLabel = (id) => S.capacity.find((p) => p.id === id)?.label || id;
 
-const projName = (slug) => S.projects.find((p) => p.slug === slug)?.name || slug;
+const GLYPH = {
+  proposed: '<circle cx="6" cy="6" r="3" fill="none" stroke="currentColor" stroke-width="2"/>',
+  approved: '<path d="M3 6.2 5.2 8.4 9.2 3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  running: '<path d="M4 2.5 9.5 6 4 9.5z" fill="currentColor"/>',
+  review: '<circle cx="6" cy="6" r="2.2" fill="currentColor"/><path d="M1 6c1.5-2.6 3.2-3.8 5-3.8S9.5 3.4 11 6c-1.5 2.6-3.2 3.8-5 3.8S2.5 8.6 1 6z" fill="none" stroke="currentColor" stroke-width="1.4"/>',
+  needs_input: '<rect x="5" y="2" width="2" height="5.2" rx="1" fill="currentColor"/><circle cx="6" cy="9.4" r="1.1" fill="currentColor"/>',
+  failed: '<path d="M3 3l6 6M9 3 3 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  done: '<path d="M3 6.2 5.2 8.4 9.2 3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+};
+const glyph = (s) => `<svg viewBox="0 0 12 12" aria-hidden="true" style="color:${s === 'proposed' ? 'var(--signal-ink)' : '#fff'}">${GLYPH[s] || ''}</svg>`;
 
-function actions(t) {
-  const b = (verb, label, cls = 'small') => `<button class="${cls}" data-act="${verb}" data-id="${t.id}">${label}</button>`;
-  const log = t.run?.log ? b('log', 'Log', 'small ghost') : '';
+/* ---------- Waiting for you ---------- */
+
+function actionButtons(t, ctx) {
+  const b = (verb, label, cls) => `<button type="button" class="btn small ${cls}" data-act="${verb}" data-id="${t.id}" data-key="${ctx}-${verb}-${t.id}">${label}</button>`;
   switch (t.status) {
-    case 'proposed': return (t.needs_second_yes ? b('yes', 'Yes, run it') : b('go', 'Go')) + b('drop', 'Drop', 'small ghost');
-    case 'review': case 'needs_input': return b('accept', 'Accept') + b('retry', 'Retry', 'small ghost') + log;
-    case 'failed': return b('retry', 'Retry') + b('drop', 'Drop', 'small ghost') + log;
-    case 'running': return log;
-    default: return log;
+    case 'proposed': return (t.needs_second_yes ? b('yes', 'Yes, Run It', 'go') : b('go', 'Go', 'go')) + b('drop', 'Drop', 'quiet');
+    case 'review': return b('accept', 'Accept', 'go') + b('retry', 'Retry', 'quiet') + b('open', 'Details', 'quiet');
+    case 'needs_input': return b('accept', 'Mark Done', 'go') + b('retry', 'Retry', 'quiet') + b('open', 'Details', 'quiet');
+    case 'failed': return b('retry', 'Retry', 'go') + b('drop', 'Drop', 'quiet') + b('open', 'Details', 'quiet');
+    default: return b('open', 'Details', 'quiet');
   }
 }
 
-function card(t) {
-  return `<article class="card" style="--c: var(--${t.status})">
-    <div class="meta"><b>${t.id}</b><span>${esc(projName(t.project))}</span><span class="tag">${esc(t.type)}</span><span class="tag">${esc(t.worker)}</span>${t.risk !== 'low' ? `<span class="tag">risk ${esc(t.risk)}</span>` : ''}</div>
-    <div class="title">${esc(t.title)}</div>
-    ${t.needs_second_yes && t.status === 'proposed' ? `<div class="warn">Touches ${esc((t.destructive || []).join(', '))}: needs a second yes.</div>` : ''}
-    ${t.approval_note ? `<div class="warn">${esc(t.approval_note)}: approve again.</div>` : ''}
-    ${t.note && t.status !== 'done' ? `<div class="note">${esc(t.note)}</div>` : ''}
-    ${t.status === 'proposed' || t.status === 'approved' ? `<ul>${t.acceptance.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
-    ${t.depends_on?.length ? `<div class="meta">after ${t.depends_on.map(esc).join(', ')}</div>` : ''}
-    <div class="actions">${actions(t)}</div>
+function askCard(t) {
+  const risky = t.needs_second_yes && t.status === 'proposed';
+  return `<article class="ask ${risky ? 'risky' : ''}" style="--c: var(--s-${t.status})">
+    <div class="ask-top"><span class="tid">${t.id}</span><span class="status-tag" style="--c: var(--s-${t.status})">${STATUS_WORDS[t.status]}</span></div>
+    <h3>${esc(t.title)}</h3>
+    <p class="where">${esc(projectName(t.project))}, by ${esc(t.worker)}</p>
+    ${risky ? `<p class="flag">This touches ${esc((t.destructive || []).join(', '))}, so it needs a second yes.</p>` : ''}
+    ${t.approval_note ? `<p class="flag">Changed since you approved it. Approve again to run.</p>` : ''}
+    ${t.status === 'proposed' ? `<ul>${t.acceptance.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
+    ${t.note && t.status !== 'proposed' ? `<p class="note">${esc(t.note)}</p>` : ''}
+    <div class="actions">${actionButtons(t, 'w')}</div>
   </article>`;
 }
 
-function renderBoard() {
-  const recentDone = (t) => t.status !== 'done' || Date.now() - new Date(t.updated || t.created) < 3 * 864e5;
-  const tasks = S.tasks.filter((t) => t.status !== 'dropped' && recentDone(t));
-  $('#board').innerHTML = tasks.length ? `<div class="cols">${COLS.map(([s, label]) => {
-    const xs = tasks.filter((t) => t.status === s).sort((a, b) => a.priority - b.priority);
-    if (!xs.length && s !== 'proposed') return '';
-    return `<div class="col"><h3>${label} <span class="n">${xs.length}</span></h3>${xs.map(card).join('') || '<div class="empty">Nothing here</div>'}</div>`;
-  }).join('')}</div>` : '<div class="empty">No tasks yet. Type what you need above and Opus will propose task cards.</div>';
+function renderWaiting() {
+  const order = { proposed: 0, needs_input: 1, review: 2, failed: 3 };
+  const xs = S.tasks.filter((t) => t.status in order)
+    .sort((a, b) => order[a.status] - order[b.status] || a.priority - b.priority || Number(a.id.slice(1)) - Number(b.id.slice(1)));
+  $('#waiting').innerHTML = xs.length
+    ? xs.map(askCard).join('')
+    : '<p class="nothing">Nothing needs you. Tell Opus what you want done next in the box above.</p>';
 }
 
-function renderGraph() {
-  const live = S.tasks.filter((t) => t.status !== 'dropped' && (t.status !== 'done' || Date.now() - new Date(t.updated || t.created) < 7 * 864e5));
-  if (!live.length) { $('#graph').innerHTML = '<div class="empty">The graph fills in as tasks are proposed.</div>'; return; }
-  const byId = Object.fromEntries(live.map((t) => [t.id, t]));
-  const depth = {};
-  const d = (t, seen = new Set()) => {
-    if (depth[t.id] !== undefined) return depth[t.id];
-    if (seen.has(t.id)) return 0;
-    seen.add(t.id);
-    const parents = (t.depends_on || []).map((p) => byId[p]).filter(Boolean);
-    depth[t.id] = parents.length ? Math.max(...parents.map((p) => d(p, seen))) + 1 : 0;
-    return depth[t.id];
-  };
-  live.forEach((t) => d(t));
-  const cols = [];
-  live.sort((a, b) => a.project.localeCompare(b.project) || Number(a.id.slice(1)) - Number(b.id.slice(1)))
-    .forEach((t) => { (cols[depth[t.id]] ||= []).push(t); });
-  const W = 230; const H = 58; const GX = 70; const GY = 18; const PAD = 20;
-  const pos = {};
-  cols.forEach((col, i) => col.forEach((t, j) => { pos[t.id] = { x: PAD + i * (W + GX), y: PAD + j * (H + GY) }; }));
-  const width = PAD * 2 + cols.length * W + (cols.length - 1) * GX;
-  const height = PAD * 2 + Math.max(...cols.map((c) => c.length)) * (H + GY) - GY;
-  const edges = live.flatMap((t) => (t.depends_on || []).filter((p) => pos[p]).map((p) => {
-    const a = pos[p]; const b = pos[t.id];
-    const x1 = a.x + W; const y1 = a.y + H / 2; const x2 = b.x; const y2 = b.y + H / 2;
-    return `<path d="M${x1} ${y1} C${x1 + GX / 2} ${y1}, ${x2 - GX / 2} ${y2}, ${x2 - 6} ${y2}" fill="none" stroke="var(--quiet)" stroke-width="1.25" marker-end="url(#arr)"/>`;
-  })).join('');
-  const nodes = live.map((t) => {
-    const { x, y } = pos[t.id];
-    const title = t.title.length > 30 ? `${t.title.slice(0, 29)}…` : t.title;
-    return `<g class="node" data-id="${t.id}" style="cursor:pointer">
-      <rect x="${x}" y="${y}" width="${W}" height="${H}" rx="8" fill="var(--panel)" stroke="var(--${t.status})" stroke-width="${t.status === 'running' ? 2.5 : 1.5}"/>
-      <rect x="${x}" y="${y}" width="5" height="${H}" rx="2" fill="var(--${t.status})"/>
-      <text x="${x + 14}" y="${y + 21}" font-size="12.5" font-weight="600" fill="var(--ink)">${esc(t.id)} · ${esc(title)}</text>
-      <text x="${x + 14}" y="${y + 41}" font-size="11.5" fill="var(--quiet)">${esc(LABEL[t.status] || t.status)} · ${esc(t.worker)}</text>
-    </g>`;
-  }).join('');
-  $('#graph').innerHTML = `<div class="legend">${COLS.map(([s, l]) => `<span><i style="background:var(--${s})"></i>${l}</span>`).join('')}</div>
-    <div class="graph-wrap"><svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Task dependency graph">
-    <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--quiet)"/></marker></defs>
-    ${edges}${nodes}</svg></div>`;
-  document.querySelectorAll('#graph .node').forEach((n) => n.addEventListener('click', () => {
-    $('#cmd-input').value = `show ${n.dataset.id.slice(1)}`;
-    $('#cmd').requestSubmit();
-  }));
+/* ---------- The line ---------- */
+
+function train(t, at = '') {
+  const held = t.status === 'needs_input' || t.status === 'failed';
+  return `<button type="button" class="train ${held ? 'held' : ''}" data-act="open" data-id="${t.id}" data-key="l-${t.id}" data-flip="${t.id}"
+    style="--c: var(--s-${t.status})" aria-label="${t.id}, ${esc(t.title)}, ${STATUS_WORDS[t.status]}">
+    <span class="dot">${glyph(t.status)}</span><span class="t">${t.id}</span><span class="n">${esc(t.title)}</span>${at ? `<span class="at">${at}</span>` : ''}</button>`;
 }
+
+function renderLine() {
+  const recent = (t) => t.status !== 'done' || Date.now() - new Date(t.updated || t.created) < 3 * 864e5;
+  const live = S.tasks.filter((t) => t.status !== 'dropped' && recent(t));
+  const cells = ['<div class="station lane-col">Subscription</div>', ...STATIONS.map(([, l]) => `<div class="station">${l}</div>`)];
+  for (const p of S.capacity) {
+    const mine = live.filter((t) => t.pool === p.id);
+    const left = p.left_pct === null ? 'usage not reported' : `${fmtNum.format(p.left_pct)}% left`;
+    cells.push(`<div class="lane-name ${p.burn_down && p.id !== 'human' ? 'burn' : ''}"><b>${esc(laneName(p))}</b><span>${p.id === 'human' ? 'Deep Research, NotebookLM, Veo' : esc(left)}</span></div>`);
+    for (const [s] of STATIONS) {
+      const here = mine.filter((t) => stationOf(t.status) === s)
+        .sort((a, b) => Number(b.id.slice(1)) - Number(a.id.slice(1)));
+      const shown = here.slice(0, 3);
+      cells.push(`<div class="stop">${shown.map(train).join('')}${here.length > 3 ? `<span class="more">${here.length - 3} more</span>` : ''}</div>`);
+    }
+  }
+  // Phone layout: one block per busy track, idle tracks summarised in a line.
+  const busy = S.capacity.filter((p) => live.some((t) => t.pool === p.id));
+  const idle = S.capacity.filter((p) => !busy.includes(p) && p.id !== 'human');
+  const stationLabel = Object.fromEntries(STATIONS);
+  const compact = busy.map((p) => {
+    const mine = live.filter((t) => t.pool === p.id)
+      .sort((a, b) => STATIONS.findIndex(([s]) => s === stationOf(a.status)) - STATIONS.findIndex(([s]) => s === stationOf(b.status)));
+    const left = p.id === 'human' ? '' : (p.left_pct === null ? 'usage not reported' : `${fmtNum.format(p.left_pct)}% left`);
+    return `<div class="lane-block"><h3>${esc(laneName(p))}<span>${left}</span></h3><div class="trains">${mine.map((t) => train(t, t.status === 'needs_input' || t.status === 'failed' ? STATUS_WORDS[t.status] : stationLabel[stationOf(t.status)])).join('')}</div></div>`;
+  }).join('');
+  const idleLine = idle.length ? `<p class="idle-lanes">Idle: ${idle.map((p) => esc(laneName(p))).join(', ')}.</p>` : '';
+  $('#line').innerHTML = `<div class="line" role="table" aria-label="Tasks by subscription and stage">${cells.join('')}</div><div class="line-compact">${compact || '<p class="idle-lanes">No live tasks.</p>'}${idleLine}</div>`;
+}
+
+/* ---------- Capacity ---------- */
 
 function renderCapacity() {
-  $('#capacity').innerHTML = `<div class="pools">${S.capacity.map((p) => {
+  $('#capacity').innerHTML = S.capacity.filter((p) => p.id !== 'human').map((p) => {
     const known = p.used_pct !== null;
-    return `<div class="pool ${p.burn_down && p.id !== 'human' ? 'burn' : ''}">
-      <h4><span>${esc(p.label)}</span>${p.burn_down && p.id !== 'human' ? '<span class="badge">Use before reset</span>' : ''}</h4>
-      ${p.id === 'human' ? '' : `<div class="bar ${known ? '' : 'unknown'}"><span style="width:${known ? p.used_pct : 0}%"></span></div>
-      <div class="row"><span>${known ? `${p.used_pct}% used, reported ${rel(p.reported_at)}` : `usage unknown: send "usage ${esc(p.id)} 40"`}</span></div>`}
-      <div class="row"><span>${p.hours_to_reset === null ? 'No reset window' : `Resets in ${inHours(p.hours_to_reset)}`}</span><span>${p.runs_this_period} runs this period</span></div>
-      <div class="row"><span>${p.running} running · ${p.ready} ready · ${p.proposed} proposed</span>${p.days_to_expiry !== null ? `<span>expires in ${p.days_to_expiry}d</span>` : ''}</div>
-      ${p.id !== 'human' ? `<div class="row"><button class="small ghost" data-fill="${esc(p.id)}">Fill this pool</button></div>` : ''}
+    const reset = p.next_reset ? `Resets ${fmtReset.format(new Date(p.next_reset))}` : 'No reset window';
+    const queue = `${fmtNum.format(p.ready)} ready, ${fmtNum.format(p.proposed)} proposed, ${fmtNum.format(p.running)} running`;
+    const expiry = p.days_to_expiry !== null && p.days_to_expiry < 90 ? `. Ends ${fmtDate.format(new Date(p.expires))}` : '';
+    const burn = p.burn_down;
+    return `<div class="pool ${burn ? 'burn' : ''}">
+      <span class="name">${esc(p.label)}</span>
+      <span class="right"><button type="button" class="btn small quiet" data-fill="${esc(p.id)}" data-key="fill-${esc(p.id)}">Fill Pool</button></span>
+      <div class="gauge ${known ? '' : 'unknown'}" role="img" aria-label="${known ? `${p.used_pct}% used` : 'usage not reported'}"><i style="width:${known ? p.used_pct : 0}%"></i></div>
+      <span class="meta">${known ? `${fmtNum.format(p.used_pct)}% used` : `Usage not reported yet. Send “usage ${esc(p.id)} 40”.`} ${burn ? '<strong>Use it before the reset.</strong>' : ''}</span>
+      <span class="meta">${reset}. ${queue}${expiry}.</span>
     </div>`;
-  }).join('')}</div>`;
+  }).join('');
 }
 
-function renderProjects() {
-  $('#projects').innerHTML = `<div class="plist">${S.projects.map((p) => {
-    const ts = S.tasks.filter((t) => t.project === p.slug);
-    const c = (s) => ts.filter((t) => t.status === s).length;
-    return `<div class="proj"><h4>${esc(p.name)}</h4>
-      <div class="meta">P${esc(p.priority)} · ${esc(p.data_class)} · ${esc(p.works_in || '')}${p.google_account ? ` · account ${esc(p.google_account)}` : ''}</div>
-      <div class="counts"><span>${c('proposed')} waiting</span><span>${c('running')} running</span><span>${c('review')} review</span><span>${c('done')} done</span></div>
-      ${p.repo ? '' : '<div class="meta" style="margin-top:6px">No repo path set yet</div>'}
-    </div>`;
-  }).join('')}</div>`;
-}
+/* ---------- Activity ---------- */
 
 const EVT = {
-  task_proposed: (e) => `Opus proposed ${e.task}: ${e.title}`,
-  task_approved: (e) => `${e.task} approved (${e.by})`,
-  run_started: (e) => `${e.task} started on ${e.worker}`,
-  run_finished: (e) => `${e.task} finished (exit ${e.exit}${e.timed_out ? ', timed out' : ''})`,
-  task_review: (e) => `${e.task} ready for review`,
-  task_needs_input: (e) => `${e.task} needs input: ${e.note || ''}`,
-  task_failed: (e) => `${e.task} failed: ${e.note || ''}`,
-  task_done: (e) => `${e.task} done`,
-  task_dropped: (e) => `${e.task} dropped`,
-  task_revised: (e) => `${e.task} revised${e.was_approved ? ' (approval voided)' : ''}`,
-  inbox_added: (e) => `Hint: ${e.text}`,
-  planner_note: (e) => `Opus: ${e.text}`,
-  idle_alarm: (e) => `${e.label}: ${e.left}, nothing queued before reset`,
-  nudge_approve: (e) => `${e.label}: ${e.proposed} task(s) waiting for approval before reset`,
+  task_proposed: (e) => ['Opus', `proposed ${e.task}: ${e.title}`],
+  task_approved: (e) => ['You', `approved ${e.task}`],
+  run_started: (e) => [e.worker, `started ${e.task}`],
+  run_finished: (e) => [e.task, e.timed_out ? 'ran out of time' : `finished with exit code ${e.exit}`],
+  task_review: (e) => [e.task, 'is ready to review'],
+  task_needs_input: (e) => [e.task, `needs your answer: ${e.note || ''}`],
+  task_failed: (e) => [e.task, `failed: ${e.note || ''}`],
+  task_done: (e) => [e.task, 'is done'],
+  task_dropped: (e) => [e.task, 'was dropped'],
+  task_revised: (e) => ['Opus', `revised ${e.task}${e.was_approved ? '; your approval was cleared' : ''}`],
+  inbox_added: (e) => ['You', `asked: ${e.text}`],
+  planner_note: (e) => ['Opus', e.text],
+  idle_alarm: (e) => [e.label, `has ${e.left} and nothing queued before the reset`],
+  nudge_approve: (e) => [e.label, `resets soon with ${e.proposed} task(s) waiting for your go`],
 };
 
 function renderActivity() {
-  const xs = S.events.filter((e) => EVT[e.type]);
-  $('#activity').innerHTML = xs.length ? `<ul class="feed">${xs.map((e) => `<li><time>${rel(e.ts)}</time><span>${esc(EVT[e.type](e))}</span></li>`).join('')}</ul>` : '<div class="empty">No activity yet.</div>';
+  const xs = S.events.filter((e) => EVT[e.type]).slice(0, 14);
+  $('#activity').innerHTML = xs.length
+    ? xs.map((e) => { const [who, what] = EVT[e.type](e); return `<li><time datetime="${e.ts}">${ago(e.ts)}</time><span><span class="who">${esc(who)}</span> ${esc(what)}</span></li>`; }).join('')
+    : '<li><span></span><span class="nothing">Nothing has happened yet.</span></li>';
 }
 
+/* ---------- Projects ---------- */
+
+function renderProjects() {
+  const rows = S.projects.map((p) => {
+    const ts = S.tasks.filter((t) => t.project === p.slug && t.status !== 'dropped');
+    const open = ts.filter((t) => t.status !== 'done').length;
+    return `<tr><td><span class="pname">${esc(p.name)}</span></td>
+      <td><span class="chip ${p.data_class === 'client' ? 'client' : ''}">${p.data_class === 'client' ? 'Client' : p.data_class === 'own' ? 'Yours' : esc(p.data_class)}</span></td>
+      <td>${esc(p.works_in || '')}${p.google_account ? `, account ${esc(p.google_account)}` : ''}</td>
+      <td class="num">${fmtNum.format(open)}</td>
+      <td>${p.repo ? 'Set' : '<span class="muted">Not set yet</span>'}</td></tr>`;
+  }).join('');
+  $('#projects').innerHTML = `<table><thead><tr><th scope="col">Project</th><th scope="col">Data</th><th scope="col">Works in</th><th scope="col">Open tasks</th><th scope="col">Repo</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+/* ---------- Detail sheet (deep-linked as #T12) ---------- */
+
+function openDetail(id) {
+  const t = S?.tasks.find((x) => x.id === id);
+  const dlg = $('#detail');
+  if (!t) { if (dlg.open) dlg.close(); return; }
+  const deps = (t.depends_on || []).map((d) => {
+    const x = S.tasks.find((y) => y.id === d);
+    return `${d} (${x ? STATUS_WORDS[x.status].toLowerCase() : 'unknown'})`;
+  }).join(', ');
+  const blocks = S.tasks.filter((x) => (x.depends_on || []).includes(t.id)).map((x) => x.id).join(', ');
+  $('#detail-body').innerHTML = `
+    <div class="detail-head">
+      <div><span class="tid">${t.id}</span> <span class="status-tag" style="--c: var(--s-${t.status})">${STATUS_WORDS[t.status]}</span>
+      <h3 id="detail-title">${esc(t.title)}</h3></div>
+      <button type="button" class="btn small quiet" data-act="close" aria-label="Close details">Close</button>
+    </div>
+    <dl class="facts">
+      <dt>Project</dt><dd>${esc(projectName(t.project))}</dd>
+      <dt>Worker</dt><dd>${esc(t.worker)}, on ${esc(poolLabel(t.pool))}</dd>
+      <dt>Budget</dt><dd>${fmtNum.format(t.budget.turns)} turns, ${fmtNum.format(t.budget.minutes)} minutes</dd>
+      <dt>Risk</dt><dd>${esc(t.risk)}</dd>
+      ${deps ? `<dt>Runs after</dt><dd>${esc(deps)}</dd>` : ''}
+      ${blocks ? `<dt>Blocks</dt><dd>${esc(blocks)}</dd>` : ''}
+      ${t.run?.branch ? `<dt>Branch</dt><dd translate="no">${esc(t.run.branch)}</dd>` : ''}
+      ${t.run?.checks?.length ? `<dt>Checks</dt><dd>${t.run.checks.map((c) => `${esc(c.cmd)}: ${c.ok ? 'passed' : 'failed'}`).join('<br>')}</dd>` : ''}
+    </dl>
+    ${t.note ? `<p class="note">${esc(t.note)}</p>` : ''}
+    <div><h3 style="font-size:1.05rem;margin-bottom:6px">Done when</h3><ul style="margin:0;padding-left:18px">${t.acceptance.map((a) => `<li>${esc(a)}</li>`).join('')}</ul></div>
+    ${t.body ? `<div><h3 style="font-size:1.05rem;margin-bottom:6px">Brief for the worker</h3><p class="body-text">${esc(t.body)}</p></div>` : ''}
+    <div class="actions">${actionButtons({ ...t }, 'd').replace(/<button[^>]*data-act="open"[^>]*>Details<\/button>/, '')}${t.run?.log ? `<button type="button" class="btn small quiet" data-act="log" data-id="${t.id}">View Log</button>` : ''}</div>
+    <pre class="log" id="log" hidden></pre>`;
+  if (!dlg.open) dlg.showModal();
+}
+
+function syncHash() {
+  const id = /^#(T\d+)$/.exec(location.hash)?.[1];
+  if (id) openDetail(id);
+  else if ($('#detail').open) $('#detail').close();
+}
+
+/* ---------- Render with FLIP: trains glide to their new station ---------- */
+
 function render() {
+  const before = new Map([...document.querySelectorAll('[data-flip]')].map((el) => [el.dataset.flip, el.getBoundingClientRect()]));
+  const focusKey = document.activeElement?.dataset?.key;
+
   document.body.classList.toggle('paused', S.paused);
-  $('#pause').textContent = S.paused ? 'Resume' : 'Pause';
-  $('#mode').textContent = `planner: ${S.planner_mode}${S.inbox ? ` · ${S.inbox} in inbox` : ''}`;
-  const waiting = S.tasks.filter((t) => t.status === 'proposed' || t.status === 'needs_input').length;
-  $('#waiting').hidden = !waiting;
-  $('#waiting').textContent = window.innerWidth < 720 ? `${waiting} waiting` : `${waiting} waiting for you`;
-  renderBoard(); renderGraph(); renderCapacity(); renderProjects(); renderActivity();
+  $('#pause').textContent = S.paused ? 'Resume Dispatching' : 'Pause Dispatching';
+  const running = S.tasks.filter((t) => t.status === 'running').length;
+  const waiting = S.tasks.filter((t) => ['proposed', 'needs_input', 'review', 'failed'].includes(t.status)).length;
+  $('#pulse').textContent = S.paused
+    ? 'Paused. Running tasks finish, nothing new starts.'
+    : `Dispatching. ${fmtNum.format(running)} running, ${fmtNum.format(waiting)} waiting for you${S.inbox ? `, ${fmtNum.format(S.inbox)} hint${S.inbox === 1 ? '' : 's'} with Opus` : ''}.`;
+  document.title = waiting ? `(${waiting}) Command Centre` : 'Command Centre';
+
+  renderWaiting(); renderLine(); renderCapacity(); renderActivity(); renderProjects();
+  if ($('#detail').open) syncHash();
+
+  if (focusKey) document.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
+
+  if (reduceMotion.matches) return;
+  for (const el of document.querySelectorAll('[data-flip]')) {
+    const a = before.get(el.dataset.flip);
+    if (!a) continue;
+    const b = el.getBoundingClientRect();
+    const dx = a.left - b.left; const dy = a.top - b.top;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+    el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
+      { duration: 520, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  }
 }
 
 async function refresh() {
-  try { S = await api('/api/state'); render(); } catch (e) { say(e.message); }
+  try {
+    const next = await api('/api/state');
+    const json = JSON.stringify({ ...next, now: 0 });
+    if (json === lastJson) return;
+    lastJson = json;
+    S = next;
+    render();
+  } catch (e) { say(e.message); }
 }
 
+/* ---------- Events ---------- */
+
+const armed = new Map();
+
 document.addEventListener('click', async (ev) => {
-  const a = ev.target.closest('[data-act]');
-  if (a) {
-    if (a.dataset.act === 'log') {
-      const r = await api(`/api/tasks/${a.dataset.id}/log`);
-      $('#logtext').textContent = r.text; $('#logdlg').showModal();
-    } else act(a.dataset.id, a.dataset.act);
+  const el = ev.target.closest('[data-act], [data-fill]');
+  if (!el) return;
+  if (el.dataset.fill) {
+    const r = await api('/api/command', { method: 'POST', body: JSON.stringify({ text: `fill ${el.dataset.fill}` }) });
+    say(r.text); lastJson = ''; refresh();
+    return;
   }
-  const f = ev.target.closest('[data-fill]');
-  if (f) { const r = await api('/api/command', { method: 'POST', body: JSON.stringify({ text: `fill ${f.dataset.fill}` }) }); say(r.text); refresh(); }
-  const tab = ev.target.closest('.tabs button');
-  if (tab) {
-    document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b === tab));
-    document.querySelectorAll('.tab').forEach((s) => s.classList.toggle('on', s.id === tab.dataset.tab));
+  const { act, id } = el.dataset;
+  if (act === 'open') { location.hash = id; return; }
+  if (act === 'close') { history.replaceState(null, '', location.pathname); $('#detail').close(); return; }
+  if (act === 'log') {
+    const r = await api(`/api/tasks/${id}/log`);
+    const pre = $('#log'); pre.textContent = r.text; pre.hidden = false;
+    return;
   }
+  // Destructive: Drop needs a second press within 4 seconds.
+  if (act === 'drop' && armed.get(id) !== el) {
+    armed.set(id, el);
+    el.textContent = 'Confirm Drop'; el.classList.add('armed');
+    setTimeout(() => { if (armed.get(id) === el) { armed.delete(id); el.textContent = 'Drop'; el.classList.remove('armed'); } }, 4000);
+    return;
+  }
+  armed.delete(id);
+  el.disabled = true;
+  try {
+    const r = await api(`/api/tasks/${id}/${act}`, { method: 'POST' });
+    say(r.text);
+  } catch (e) { say(e.message); }
+  lastJson = ''; refresh();
+});
+
+$('#detail').addEventListener('close', () => {
+  if (location.hash) history.replaceState(null, '', location.pathname);
 });
 
 $('#cmd').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  const text = $('#cmd-input').value.trim();
-  if (!text) return;
-  const r = await api('/api/command', { method: 'POST', body: JSON.stringify({ text }) });
-  say(r.text);
-  $('#cmd-input').value = '';
-  refresh();
+  const input = $('#cmd-input');
+  const text = input.value.trim();
+  if (!text) { input.focus(); return; }
+  const btn = ev.submitter; if (btn) btn.disabled = true;
+  try {
+    const r = await api('/api/command', { method: 'POST', body: JSON.stringify({ text }) });
+    say(r.text); input.value = '';
+  } catch (e) { say(e.message); }
+  if (btn) btn.disabled = false;
+  lastJson = ''; refresh();
 });
 
 $('#pause').addEventListener('click', async () => {
   const r = await api('/api/command', { method: 'POST', body: JSON.stringify({ text: S?.paused ? 'resume' : 'pause' }) });
-  say(r.text); refresh();
+  say(r.text); lastJson = ''; refresh();
 });
 
+window.addEventListener('hashchange', syncHash);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-refresh();
+refresh().then(syncHash);
 setInterval(refresh, 5000);
