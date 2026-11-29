@@ -8,6 +8,7 @@ import { P } from './paths.js';
 import { config } from './config.js';
 import { parse, stringify } from './fm.js';
 import { getProject, listProjects } from './projects.js';
+import { monthSpend, claudeBudgetReached } from './spend.js';
 
 export class ConfigError extends Error {}
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -45,6 +46,7 @@ export function readConfigForUi() {
     monthly_sdk_credit_usd: cfg.monthly_sdk_credit_usd ?? null,
     phone: { telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_OWNER_ID), web_token: !!env.CC_WEB_TOKEN },
     claude_statusline: statusline,
+    spend: { month_usd: Math.round(monthSpend() * 100) / 100, guard: cfg.budget_guard !== false, guard_at: cfg.budget_guard_at ?? 0.95, stopped: claudeBudgetReached() },
     root: P.root,
     platform: process.platform,
   };
@@ -137,6 +139,7 @@ export function updateSettings(body) {
       if (!(n >= 0 && n <= 10000)) throw new ConfigError('Monthly credit must be a dollar amount.');
       doc.set('monthly_sdk_credit_usd', n);
     }
+    if (body.budget_guard !== undefined) doc.set('budget_guard', !!body.budget_guard);
   });
   return readConfigForUi();
 }

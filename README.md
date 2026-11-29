@@ -81,8 +81,12 @@ npm link                        # optional: makes `cc` available everywhere
    ```
    Then check each CLI's flags against `config/workers.yaml` (`claude --help`, `agy --help`,
    `opencode run --help`). CLIs change often; only those arg lists need editing.
-4. **Live Claude usage (recommended):** `node src/cli.js setup claude-statusline`. Claude Code then
-   reports your 5-hour and weekly usage to the dashboard through its official status line.
+4. **Accounts, no terminal needed:** open **Settings → Subscriptions** and press **Connect** on
+   Claude and on each Google account. A window opens on that computer and the official program
+   (`claude` / `agy`) runs its own browser sign-in; the dashboard never sees the login. Then press
+   **Turn on live usage** so Claude Code reports your 5-hour and weekly usage (same as
+   `node src/cli.js setup claude-statusline`). Signing in over SSH still needs the command shown
+   under "Signing in over SSH instead?".
 5. **Run:** `node src/cli.js up`, then open http://127.0.0.1:7878. Everything above (reset days,
    end dates, projects, repo paths, Google accounts, review and fix settings) can also be changed
    on the dashboard's **Settings** page.

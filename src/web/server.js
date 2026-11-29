@@ -15,6 +15,7 @@ import { handle } from '../bot/commands.js';
 import { spawnSync } from 'cross-spawn';
 import { readConfigForUi, updatePool, updateProject, createProject, updateSettings, ConfigError } from '../lib/configedit.js';
 import { expandHome } from '../lib/paths.js';
+import { connect, status as signInStatus, setupStatusline, AccountError } from '../lib/accounts.js';
 
 // Is each CLI installed on this machine? Runs only `<tool> --version`: no prompts, no quota used.
 function checkTools() {
@@ -177,6 +178,9 @@ export function createServer() {
         let m;
         if (req.method === 'GET' && url.pathname === '/api/config') return json(res, 200, readConfigForUi());
         if (req.method === 'POST' && url.pathname === '/api/config/check-tools') return json(res, 200, checkTools());
+        if (req.method === 'GET' && url.pathname === '/api/accounts') return json(res, 200, { accounts: signInStatus() });
+        if (req.method === 'POST' && (m = /^\/api\/accounts\/([\w-]+)\/connect$/.exec(url.pathname))) return json(res, 200, connect(m[1]));
+        if (req.method === 'POST' && url.pathname === '/api/setup/statusline') return json(res, 200, setupStatusline());
         if (req.method === 'PUT' && (m = /^\/api\/config\/pool\/([\w-]+)$/.exec(url.pathname))) return json(res, 200, { ok: true, pool: updatePool(m[1], await readBody(req)) });
         if (req.method === 'PUT' && (m = /^\/api\/config\/project\/([a-z0-9-]+)$/.exec(url.pathname))) return json(res, 200, { ok: true, project: updateProject(m[1], await readBody(req)) });
         if (req.method === 'POST' && url.pathname === '/api/config/project') return json(res, 200, { ok: true, project: createProject(await readBody(req)) });
@@ -192,7 +196,7 @@ export function createServer() {
         }
         return json(res, 404, { error: 'not found' });
       } catch (e) {
-        return json(res, e instanceof ConfigError ? 400 : 500, { error: e.message });
+        return json(res, (e instanceof ConfigError || e instanceof AccountError) ? 400 : 500, { error: e.message });
       }
     }
     // Static files (the PWA shell is public; all data sits behind the API check).

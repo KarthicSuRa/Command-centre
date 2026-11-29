@@ -11,6 +11,7 @@ changes its terms; both Anthropic and Google changed theirs several times in 202
 | Signing in to the unmodified Claude Code binary with your own subscription is allowed, including where it's hosted. (same page) | Runs on your laptop or your own VM, for you only. |
 | Advertised Pro limits assume ordinary, individual use of Claude Code and the Agent SDK. (same page) | You approve every task; one Claude run at a time; no continuous background loop. |
 | Headless `claude -p` / Agent SDK use on a subscription draws from a separate monthly Agent SDK credit (from 15 June 2026). | Shown on the Live view as spend against the credit you set in Settings. |
+| Past the Agent SDK credit, runs move to usage credits at API rates only if you turned usage credits on; otherwise they stop. ([Agent SDK credit](https://support.claude.com/en/articles/15036540)) | Spending guard (on by default): Claude runs pause at 95% of the monthly credit, so even with usage credits on nothing is charged. |
 | Status-line scripts receive `rate_limits.five_hour` / `seven_day` (`used_percentage`, `resets_at`) for Pro/Max. ([Status line](https://code.claude.com/docs/en/statusline)) | `src/reporters/claude-statusline.js` is a status-line script; it records only what Claude Code hands it. |
 
 Not used, on purpose: community status lines and trackers that read the Claude credentials file
@@ -34,6 +35,21 @@ account or reuse the IDE's connection to read quota. They work by reusing your l
 **Gray area:** Google's answers describe running `agy` on your own machine. A VM that only you use
 (Oracle Always Free) is the closest cloud equivalent but isn't explicitly covered. For zero doubt,
 run the `agy` workers on your laptop or a home PC.
+
+## Connect buttons (Settings)
+
+**Connect** starts the official `claude auth login` or `agy` in a new window on the same machine;
+the vendor's own browser flow finishes the sign-in and stores it in the vendor's own place. The
+dashboard never receives, relays or stores a code or token. That's why remote sign-in (where you'd
+paste a code back) is left to a terminal: relaying it through the dashboard would be intermediating
+credentials. **Check sign-in** only asks `claude auth status` for yes/no and, for Antigravity,
+looks for a successful run.
+
+**Three Google accounts:** Antigravity stores its login in the OS keyring (Windows Credential
+Manager). Each account runs with its own profile folder, but if the keyring entry is shared, all
+three would end up on the last account you signed in. After connecting A, B and C, run one small
+task on each and check its account in `/usage`. If they collapse into one, the official fix is a
+separate Windows user per Google account (or signing out and back in between accounts).
 
 ## OpenCode free models
 

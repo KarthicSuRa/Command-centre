@@ -50,6 +50,8 @@ dispatcher:
     - "rm -rf"
 
 monthly_sdk_credit_usd: 20     # Agent SDK credit on Pro; the dashboard shows spend against it
+budget_guard: true             # stop Claude runs at 95% of the credit: never spill into paid usage
+budget_guard_at: 0.95
 
 planner:
   # interactive: hints land in inbox/ for your Remote Control planner session.

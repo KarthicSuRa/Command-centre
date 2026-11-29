@@ -647,6 +647,15 @@ function signInCmd(w) {
     : `HOME=${w.home} ${w.binary}`;
 }
 
+// Sign-in state from /api/accounts, filled in after the page renders.
+let ACCTS = null;
+function connectBlock(id, label) {
+  const st = ACCTS?.find((a) => a.id === id);
+  const state = !st ? ['info', 'Checking sign-in…'] : st.signed_in === true ? ['checkCircle', `Signed in${st.last_ok ? `, last worked ${ago(st.last_ok)}` : ''}.`] : st.signed_in === false ? ['alert', st.detail || 'Not signed in yet.'] : ['info', st.detail || 'Couldn’t confirm sign-in.'];
+  return `<div class="connect" data-acct="${esc(id)}" data-label="${esc(label)}"><span class="connect-state">${icon(state[0])}${esc(state[1])}</span>
+    <span class="connect-actions"><button type="button" class="btn sm primary" data-connect="${esc(id)}">${st?.signed_in ? 'Sign in again' : `Connect ${esc(label)}`}</button><button type="button" class="btn sm ghost" data-recheck>Check sign-in</button></span></div>`;
+}
+
 function poolForm(p) {
   const a = agent(p.id);
   const cap = S.capacity.find((c) => c.id === p.id) || {};
@@ -658,12 +667,12 @@ function poolForm(p) {
   const feed = isClaude
     ? `<div class="feed-note ${CFG.claude_statusline ? 'ok' : ''}">${icon(CFG.claude_statusline ? 'checkCircle' : 'info')}<div><b>${CFG.claude_statusline ? 'Live usage is on.' : 'Turn on live usage.'}</b> ${CFG.claude_statusline
         ? `Claude Code reports your 5-hour and weekly usage here whenever you use it${cap.source === 'claude-code' ? ` (last update ${ago(cap.reported_at)})` : ''}.`
-        : 'Claude Code can hand its own usage numbers to the dashboard through its official status line. Run this once on the machine where you use Claude Code:'}
-        ${CFG.claude_statusline ? '' : `<div class="cmdline"><code>node src${CFG.platform === 'win32' ? '\\' : '/'}cli.js setup claude-statusline</code>${copyBtn(`node src${CFG.platform === 'win32' ? '\\' : '/'}cli.js setup claude-statusline`)}</div>`}</div></div>`
+        : 'Claude Code can hand its own usage numbers to the dashboard through its official status line.'}
+        ${CFG.claude_statusline ? '' : `<p style="margin-top:8px"><button type="button" class="btn sm soft" data-statusline>Turn on live usage</button></p>`}</div></div>${connectBlock('claude', 'Claude')}`
     : p.id.startsWith('antigravity') ? `<div class="feed-note">${icon('info')}<div><b>Usage is typed in.</b> Google offers no official way for other apps to read Antigravity quota, and the tools that do it reuse your login, which Google's terms forbid. Glance at <code>/usage</code> in Antigravity and record it here:
         <span class="inline-usage" data-usage="${esc(p.id)}"><button type="button" class="set-usage" data-set-usage="${esc(p.id)}">${cap.used_pct === null || cap.used_pct === undefined ? 'Set usage' : `Update usage (${nf.format(cap.used_pct)}% used)`}</button></span>
-        ${w ? `<p class="sub" style="margin-top:8px">Sign in this account once (opens Google sign-in):</p><div class="cmdline"><code>${esc(signInCmd(w))}</code>${copyBtn(signInCmd(w))}</div>` : ''}</div></div>`
-    : p.id === 'claude-sdk' ? `<div class="feed-note">${icon('info')}<div><b>Spend is measured per run.</b> Headless Claude runs report their exact cost; the Live view adds them up against your monthly credit.</div></div>` : '';
+        </div></div>${w ? `${connectBlock(w.name, p.label)}<details class="sub manual"><summary>Signing in over SSH instead?</summary><div class="cmdline"><code>${esc(signInCmd(w))}</code>${copyBtn(signInCmd(w))}</div></details>` : ''}`
+    : p.id === 'claude-sdk' ? `<div class="feed-note ${CFG.spend?.stopped ? '' : 'ok'}">${icon(CFG.spend?.stopped ? 'alert' : 'shield')}<div><b>$${nf.format(CFG.spend?.month_usd ?? 0)} of $${nf.format(CFG.monthly_sdk_credit_usd ?? 20)} used this month.</b> ${CFG.spend?.guard === false ? 'Spending guard is off.' : CFG.spend?.stopped ? 'Claude runs are paused until the credit resets, so nothing is ever charged.' : `Claude runs pause automatically at ${Math.round((CFG.spend?.guard_at ?? 0.95) * 100)}% of the credit, so nothing is ever charged.`}</div></div>` : '';
   return `<form class="set-row" data-form="pool" data-id="${esc(p.id)}">
     <div class="set-who"><span class="avatar" style="--a:${a.color}">${esc(a.short)}</span><div><b>${esc(p.label)}</b><span class="sub">${esc(a.role)}</span></div></div>
     <div class="form-grid">
@@ -712,6 +721,7 @@ function renderSettings() {
             <label class="check span2"><input type="checkbox" name="review" ${L.review !== false ? 'checked' : ''}><span>Sonnet reviews every finished run</span></label>
             <label class="check span2"><input type="checkbox" name="triage" ${L.triage ? 'checked' : ''}><span>Haiku explains failures</span></label>
             <label>Automatic fixes<select name="max_fix_attempts">${[0, 1, 2].map((n) => opt(n, n === 0 ? 'None' : `${n} per task`, L.max_fix_attempts ?? 1)).join('')}</select></label>
+            <label class="check span2"><input type="checkbox" name="budget_guard" ${CFG.spend?.guard !== false ? 'checked' : ''}><span>Pause Claude runs before the monthly credit runs out (never charge me)</span></label>
             <label>Monthly Claude credit ($)<input name="monthly_sdk_credit_usd" type="number" min="0" step="1" inputmode="decimal" value="${esc(CFG.monthly_sdk_credit_usd ?? 20)}"></label>
             <div class="set-actions span2"><button class="btn sm primary" type="submit">Save</button></div>
           </form></div></section>
@@ -736,6 +746,16 @@ function renderSettings() {
 
 async function loadSettings() {
   try { CFG = await api('/api/config'); if (view() === 'settings') renderSettings(); } catch (e) { say(e.message, 'warn'); }
+  loadAccounts();
+}
+
+// Sign-in checks take a few seconds (they ask claude), so they fill in after the page shows.
+async function loadAccounts() {
+  try { ACCTS = (await api('/api/accounts')).accounts; } catch { return; }
+  if (view() !== 'settings') return;
+  for (const el of document.querySelectorAll('[data-acct]')) {
+    el.outerHTML = connectBlock(el.dataset.acct, el.dataset.label);
+  }
 }
 
 function formValues(f) {
@@ -866,12 +886,25 @@ document.addEventListener('click', async (ev) => {
   }
   const cp = ev.target.closest('[data-copy]');
   if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copy); say('Copied. Paste it into a terminal on that machine.', 'ok'); } catch { say('Couldn’t copy; select the text and copy it yourself.', 'warn'); } return; }
+  const cn = ev.target.closest('[data-connect]');
+  if (cn) {
+    cn.disabled = true;
+    try { const r = await api(`/api/accounts/${cn.dataset.connect}/connect`, { method: 'POST' }); say(r.message, 'ok'); } catch (e) { say(e.message, 'warn'); }
+    cn.disabled = false; return;
+  }
+  if (ev.target.closest('[data-recheck]')) { await loadAccounts(); say('Sign-in checked.', 'ok'); return; }
+  const sl = ev.target.closest('[data-statusline]');
+  if (sl) {
+    sl.disabled = true;
+    try { const r = await api('/api/setup/statusline', { method: 'POST' }); say(r.message, 'ok'); CFG = await api('/api/config'); renderSettings(); } catch (e) { say(e.message, 'warn'); sl.disabled = false; }
+    return;
+  }
   if (ev.target.closest('[data-check-tools]')) {
     const out = $('#tools-out'); out.innerHTML = '<p class="sub">Checking…</p>';
     try {
       const r = await api('/api/config/check-tools', { method: 'POST' });
       out.innerHTML = `<ul class="checks">${r.tools.map((t) => `<li>${icon(t.found ? 'checkCircle' : 'alert')}<span><b>${esc(t.bin)}</b> ${t.found ? esc(t.version || 'installed') : esc(t.error || 'not working')}</span></li>`).join('')}
-        ${r.profiles.map((p) => `<li>${icon(p.used ? 'checkCircle' : 'info')}<span><b>${esc(p.worker)}</b> ${p.used ? 'profile folder in use' : 'not signed in yet: use the sign-in command under Subscriptions'}</span></li>`).join('')}</ul>`;
+        ${r.profiles.map((p) => `<li>${icon(p.used ? 'checkCircle' : 'info')}<span><b>${esc(p.worker)}</b> ${p.used ? 'profile folder in use' : 'not signed in yet: press Connect under Subscriptions'}</span></li>`).join('')}</ul>`;
     } catch (e) { out.innerHTML = `<p class="warn">${esc(e.message)}</p>`; }
     return;
   }

@@ -4,6 +4,7 @@ import { listTasks, depsDone, setStatus } from '../lib/tasks.js';
 import { capacity, readState, updateState } from '../lib/ledger.js';
 import { emit, readAll } from '../lib/events.js';
 import { runTask } from './runner.js';
+import { claudeBudgetReached } from '../lib/spend.js';
 
 const active = new Map(); // task id -> promise
 
@@ -17,7 +18,8 @@ export function pickNext(now = new Date()) {
   const pools = Object.fromEntries(capacity(now).map((p) => [p.id, p]));
   const ready = listTasks()
     .filter((t) => t.effective_status === 'approved' && t.approval_verified && depsDone(t) && !active.has(t.id))
-    .filter((t) => t.proposed_by !== 'demo'); // sample tasks are for looking at, never for running
+    .filter((t) => t.proposed_by !== 'demo') // sample tasks are for looking at, never for running
+    .filter((t) => !(t.pool === 'claude-sdk' && claudeBudgetReached())); // credit nearly used: hold Claude runs
   ready.sort((a, b) => (Number(pools[b.pool]?.burn_down) - Number(pools[a.pool]?.burn_down))
     || (a.priority - b.priority) || (Number(a.id.slice(1)) - Number(b.id.slice(1))));
   const lastStart = {};

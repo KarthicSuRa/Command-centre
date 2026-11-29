@@ -444,3 +444,12 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 .live-src { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--done); }
 @media (max-width: 860px) { .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .form-grid, .form-grid.wide, .cols .form-grid:not(.wide) { grid-template-columns: minmax(0, 1fr); } .form-grid .span2 { grid-column: auto; } }
+
+/* Account sign-in row */
+.connect { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-top:10px; padding:10px 12px; border-radius:12px; background:var(--bg); border:1px solid var(--line); }
+.connect-state { display:flex; align-items:center; gap:8px; font-size:13.5px; min-width:0; }
+.connect-state .i { flex:none; }
+.connect-actions { display:flex; gap:6px; flex-wrap:wrap; }
+details.manual { margin-top:8px; }
+details.manual summary { cursor:pointer; font-size:13px; }
+@media (max-width: 560px) { .connect-actions { width:100%; } .connect-actions .btn { flex:1; } }
