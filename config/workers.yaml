@@ -4,6 +4,9 @@
 # sign-in in its own config directory. Sign in once per home:
 #   HOME=~/.cc-homes/agy-a agy   (then follow the login prompt)
 #
+# Never add --dangerously-skip-permissions: each task runs in a throwaway worktree, and
+# anything needing approval is soft-denied in headless mode (see agy docs: Headless mode).
+#
 # VERIFY FLAGS on your machine with `claude --help`, `agy --help`, `opencode run --help`.
 # CLIs change quickly; only the args below need editing if they do.
 #
@@ -65,19 +68,19 @@ workers:
     pool: antigravity-a
     data_classes: [client, own, public]
     home: ~/.cc-homes/agy-a
-    command: [agy, -p, "{prompt}"]
+    command: [agy, -p, "{prompt}", --output-format, json]   # status + token usage per run
 
   antigravity-b:
     pool: antigravity-b
     data_classes: [client, own, public]
     home: ~/.cc-homes/agy-b
-    command: [agy, -p, "{prompt}"]
+    command: [agy, -p, "{prompt}", --output-format, json]   # status + token usage per run
 
   antigravity-c:
     pool: antigravity-c
     data_classes: [client, own, public]
     home: ~/.cc-homes/agy-c
-    command: [agy, -p, "{prompt}"]
+    command: [agy, -p, "{prompt}", --output-format, json]   # status + token usage per run
 
   opencode-free:
     pool: opencode-free

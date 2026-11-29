@@ -27,11 +27,15 @@ export function updateState(fn) {
   return s;
 }
 
-export function reportUsage(pool, usedPct) {
+// extra (from an official feed such as Claude Code's status line):
+//   { source, resets_at, five_hour_pct, five_hour_resets_at }  — times as ISO strings
+export function reportUsage(pool, usedPct, extra = {}) {
   if (!config().pools[pool]) throw new Error(`Unknown pool "${pool}"`);
   const pct = Math.max(0, Math.min(100, Number(usedPct)));
   if (Number.isNaN(pct)) throw new Error('usage must be a number 0-100');
-  return updateState((s) => { s.pools[pool] = { used_pct: pct, reported_at: new Date().toISOString() }; });
+  const rec = { used_pct: Math.round(pct * 10) / 10, reported_at: new Date().toISOString(), source: extra.source || 'manual' };
+  for (const k of ['resets_at', 'five_hour_pct', 'five_hour_resets_at']) if (extra[k] !== undefined && extra[k] !== null) rec[k] = extra[k];
+  return updateState((s) => { s.pools[pool] = rec; });
 }
 
 // Offset (ms) of a time zone at a given instant: local wall time minus UTC.
@@ -88,11 +92,13 @@ export function capacity(now = new Date()) {
   const tasks = listTasks();
   const bd = cfg.dispatcher || {};
   return Object.entries(cfg.pools).map(([id, p]) => {
-    const reset = p.weekly_reset ? nextWeeklyReset(p.weekly_reset, cfg.timezone, now)
-      : nextMonthlyReset(p.monthly_reset_day, cfg.timezone, now);
-    const periodMs = p.weekly_reset ? 7 * 864e5 : 30 * 864e5;
-    const periodStart = reset ? new Date(reset.getTime() - periodMs) : new Date(0);
     const rep = state.pools?.[id];
+    // An official feed knows the real reset time; prefer it over the configured guess.
+    const fed = rep?.resets_at && new Date(rep.resets_at) > now ? new Date(rep.resets_at) : null;
+    const reset = fed || (p.weekly_reset ? nextWeeklyReset(p.weekly_reset, cfg.timezone, now)
+      : nextMonthlyReset(p.monthly_reset_day, cfg.timezone, now));
+    const periodMs = p.weekly_reset || fed ? 7 * 864e5 : 30 * 864e5;
+    const periodStart = reset ? new Date(reset.getTime() - periodMs) : new Date(0);
     // A report from before the last reset is stale: the pool has refilled.
     const used = rep && new Date(rep.reported_at) > periodStart ? rep.used_pct : null;
     const runs = events.filter((e) => e.type === 'run_started' && e.pool === id && new Date(e.ts) > periodStart).length;
@@ -106,6 +112,9 @@ export function capacity(now = new Date()) {
       used_pct: used,
       left_pct: left,
       reported_at: rep?.reported_at || null,
+      source: used === null ? null : rep?.source || 'manual',
+      five_hour_pct: used !== null && rep?.five_hour_resets_at && new Date(rep.five_hour_resets_at) > now ? rep.five_hour_pct : null,
+      five_hour_resets_at: rep?.five_hour_resets_at && new Date(rep.five_hour_resets_at) > now ? rep.five_hour_resets_at : null,
       next_reset: reset ? reset.toISOString() : null,
       hours_to_reset: hoursToReset === null ? null : Math.round(hoursToReset * 10) / 10,
       runs_this_period: runs,

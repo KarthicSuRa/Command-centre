@@ -12,6 +12,26 @@ import { listTasks, readTask } from '../lib/tasks.js';
 import { capacity, readState } from '../lib/ledger.js';
 import { recent, readAll, after } from '../lib/events.js';
 import { handle } from '../bot/commands.js';
+import { spawnSync } from 'cross-spawn';
+import { readConfigForUi, updatePool, updateProject, createProject, updateSettings, ConfigError } from '../lib/configedit.js';
+import { expandHome } from '../lib/paths.js';
+
+// Is each CLI installed on this machine? Runs only `<tool> --version`: no prompts, no quota used.
+function checkTools() {
+  const cfg = config();
+  const bins = [...new Set(Object.values(cfg.workers).map((w) => w.command?.[0]).filter(Boolean))];
+  const tools = bins.map((bin) => {
+    const r = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 8000 });
+    if (r.error) return { bin, found: false, error: r.error.code === 'ENOENT' ? 'not installed or not on PATH' : r.error.message };
+    return { bin, found: r.status === 0, version: (r.stdout || r.stderr || '').trim().split('\n')[0].slice(0, 80) };
+  });
+  const profiles = Object.entries(cfg.workers).filter(([, w]) => w.home).map(([name, w]) => {
+    const dir = expandHome(w.home);
+    const exists = fs.existsSync(dir);
+    return { worker: name, dir, exists, used: exists && fs.readdirSync(dir).length > 0 };
+  });
+  return { tools, profiles };
+}
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain' };
@@ -155,6 +175,12 @@ export function createServer() {
           return json(res, 200, handle(text, 'dashboard'));
         }
         let m;
+        if (req.method === 'GET' && url.pathname === '/api/config') return json(res, 200, readConfigForUi());
+        if (req.method === 'POST' && url.pathname === '/api/config/check-tools') return json(res, 200, checkTools());
+        if (req.method === 'PUT' && (m = /^\/api\/config\/pool\/([\w-]+)$/.exec(url.pathname))) return json(res, 200, { ok: true, pool: updatePool(m[1], await readBody(req)) });
+        if (req.method === 'PUT' && (m = /^\/api\/config\/project\/([a-z0-9-]+)$/.exec(url.pathname))) return json(res, 200, { ok: true, project: updateProject(m[1], await readBody(req)) });
+        if (req.method === 'POST' && url.pathname === '/api/config/project') return json(res, 200, { ok: true, project: createProject(await readBody(req)) });
+        if (req.method === 'PUT' && url.pathname === '/api/config/settings') return json(res, 200, { ok: true, config: updateSettings(await readBody(req)) });
         if (req.method === 'POST' && (m = /^\/api\/tasks\/(T\d+)\/(go|yes|drop|accept|retry)$/.exec(url.pathname))) {
           return json(res, 200, handle(`${m[2]} ${m[1].slice(1)}`, 'dashboard'));
         }
@@ -166,7 +192,7 @@ export function createServer() {
         }
         return json(res, 404, { error: 'not found' });
       } catch (e) {
-        return json(res, 500, { error: e.message });
+        return json(res, e instanceof ConfigError ? 400 : 500, { error: e.message });
       }
     }
     // Static files (the PWA shell is public; all data sits behind the API check).

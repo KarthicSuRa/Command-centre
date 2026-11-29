@@ -1,0 +1,48 @@
+# Compliance check
+
+Last checked: 29 November 2026, against the official pages linked below. Re-check when a vendor
+changes its terms; both Anthropic and Google changed theirs several times in 2026.
+
+## Claude (Pro subscription)
+
+| Rule (official source) | How the Command Centre complies |
+| --- | --- |
+| OAuth sign-in is for Claude Code and Anthropic's own apps; third parties may not offer Claude login, route requests through Pro credentials for others, or collect, store or intermediate Claude credentials or session tokens. ([Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)) | Every Claude run is the unmodified `claude` program, signed in by you through Anthropic's own flow. No code here reads `~/.claude` credentials, calls Anthropic directly, or shares the login. |
+| Signing in to the unmodified Claude Code binary with your own subscription is allowed, including where it's hosted. (same page) | Runs on your laptop or your own VM, for you only. |
+| Advertised Pro limits assume ordinary, individual use of Claude Code and the Agent SDK. (same page) | You approve every task; one Claude run at a time; no continuous background loop. |
+| Headless `claude -p` / Agent SDK use on a subscription draws from a separate monthly Agent SDK credit (from 15 June 2026). | Shown on the Live view as spend against the credit you set in Settings. |
+| Status-line scripts receive `rate_limits.five_hour` / `seven_day` (`used_percentage`, `resets_at`) for Pro/Max. ([Status line](https://code.claude.com/docs/en/statusline)) | `src/reporters/claude-statusline.js` is a status-line script; it records only what Claude Code hands it. |
+
+Not used, on purpose: community status lines and trackers that read the Claude credentials file
+to call a usage endpoint. That is exactly the credential reuse the rules prohibit.
+
+## Antigravity (three Google AI Pro accounts)
+
+| Rule / guidance | How the Command Centre complies |
+| --- | --- |
+| Headless mode is documented: `agy -p`, `--output-format json|stream-json`, cached credentials from an interactive sign-in; actions needing approval are soft-denied. ([Headless mode](https://antigravity.google/docs/cli/headless)) | Workers run `agy -p … --output-format json` and read the documented `status`, `response` and `usage` fields. Never `--dangerously-skip-permissions`. |
+| Model quota is shown by the CLI's `/usage` (alias `/quota`) in an interactive panel; there is no official read-only quota API yet. ([/usage](https://antigravity.google/docs/cli/commands/usage)) | You type the % from `/usage` into the dashboard. Per-run token counts come from the official JSON output. |
+| Forum guidance on Clause 6 of the Antigravity Additional Terms: spawning the unmodified `agy` is fine if the orchestrator never reads, extracts, stores or reuses OAuth tokens/cookies/session credentials, and never calls or reimplements Antigravity's backend directly. Personal AI Pro is for individual, human-driven use; avoid concurrent, rapid or continuous unattended runs. ([forum thread](https://discuss.ai.google.dev/t/is-orchestrating-the-official-agy-cli-headless-mode-from-paperclip-allowed-on-a-personal-google-ai-pro-account/184785)) | No token access of any kind. One run at a time per account, 90 s pause between runs, every run approved by you, no endless loop. |
+
+**Caveat:** that forum reply shows no Google staff badge, so treat it as guidance, not a ruling. If
+you want certainty, ask Google support, quoting "spawning the unmodified agy binary in headless mode
+from a personal, local orchestrator".
+
+Not used, on purpose: `antigravity-usage`, CCS and similar tools that log in with your Google
+account or reuse the IDE's connection to read quota. They work by reusing your login.
+
+**Gray area:** Google's answers describe running `agy` on your own machine. A VM that only you use
+(Oracle Always Free) is the closest cloud equivalent but isn't explicitly covered. For zero doubt,
+run the `agy` workers on your laptop or a home PC.
+
+## OpenCode free models
+
+Some free Zen models may use your data to improve the model during the free period. Projects
+marked `client` can never use `opencode-free`; routine client work falls back to Claude Haiku.
+OpenCode is never signed in with your Claude or Google accounts (also prohibited by both vendors).
+
+## Things to keep doing
+
+- Don't add tools that ask for your Claude or Google login, or that read their credential files.
+- Keep `max_parallel: 1` and the run gap on personal plans; don't turn the dispatcher into a 24/7 loop.
+- Keep human approval on: it's both your control and your evidence of individual use.

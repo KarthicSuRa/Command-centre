@@ -2,6 +2,7 @@
 # weekly_reset: the weekday/time your weekly limit resets (check /usage in Claude Code,
 #   and the quota screen in Antigravity). Times are in `timezone`.
 # window_hours: rolling session window (5h for Claude and Antigravity).
+# min_gap_seconds: pause between runs on the same pool, so a personal plan never sees bursts.
 # expires: subscription end date (Jio offer is 18 months; fill in your real dates).
 timezone: Europe/Zurich
 
@@ -21,18 +22,21 @@ pools:
     weekly_reset: { day: mon, time: "09:00" }
     expires: "2027-12-31"
     max_parallel: 1
+    min_gap_seconds: 90   # no rapid bursts on a personal plan (Google's guidance)
   antigravity-b:
     label: Antigravity, Google account B
     window_hours: 5
     weekly_reset: { day: mon, time: "09:00" }
     expires: "2027-12-31"
     max_parallel: 1
+    min_gap_seconds: 90   # no rapid bursts on a personal plan (Google's guidance)
   antigravity-c:
     label: Antigravity, Google account C
     window_hours: 5
     weekly_reset: { day: mon, time: "09:00" }
     expires: "2027-12-31"
     max_parallel: 1
+    min_gap_seconds: 90   # no rapid bursts on a personal plan (Google's guidance)
   opencode-free:
     label: OpenCode Zen free models
     max_parallel: 2

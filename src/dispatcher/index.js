@@ -2,7 +2,7 @@
 import { config } from '../lib/config.js';
 import { listTasks, depsDone, setStatus } from '../lib/tasks.js';
 import { capacity, readState, updateState } from '../lib/ledger.js';
-import { emit } from '../lib/events.js';
+import { emit, readAll } from '../lib/events.js';
 import { runTask } from './runner.js';
 
 const active = new Map(); // task id -> promise
@@ -20,14 +20,20 @@ export function pickNext(now = new Date()) {
     .filter((t) => t.proposed_by !== 'demo'); // sample tasks are for looking at, never for running
   ready.sort((a, b) => (Number(pools[b.pool]?.burn_down) - Number(pools[a.pool]?.burn_down))
     || (a.priority - b.priority) || (Number(a.id.slice(1)) - Number(b.id.slice(1))));
+  const lastStart = {};
+  for (const e of readAll()) if (e.type === 'run_started') lastStart[e.pool] = e.ts;
+  const cfgPools = config().pools;
   const running = {};
   for (const t of listTasks({ status: 'running' }).filter((x) => x.proposed_by !== 'demo')) running[t.pool] = (running[t.pool] || 0) + 1;
   const picks = [];
   for (const t of ready) {
     const cap = pools[t.pool]?.max_parallel ?? 1;
+    const gap = (cfgPools[t.pool]?.min_gap_seconds || 0) * 1000;
+    if (gap && lastStart[t.pool] && now - new Date(lastStart[t.pool]) < gap) continue;
     if ((running[t.pool] || 0) < cap) {
       picks.push(t);
       running[t.pool] = (running[t.pool] || 0) + 1;
+      if (gap) lastStart[t.pool] = now.toISOString(); // one start per gap, even within a tick
     }
   }
   return picks;

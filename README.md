@@ -81,7 +81,13 @@ npm link                        # optional: makes `cc` available everywhere
    ```
    Then check each CLI's flags against `config/workers.yaml` (`claude --help`, `agy --help`,
    `opencode run --help`). CLIs change often; only those arg lists need editing.
-4. **Run:** `node src/cli.js up`, then open http://127.0.0.1:7878.
+4. **Live Claude usage (recommended):** `node src/cli.js setup claude-statusline`. Claude Code then
+   reports your 5-hour and weekly usage to the dashboard through its official status line.
+5. **Run:** `node src/cli.js up`, then open http://127.0.0.1:7878. Everything above (reset days,
+   end dates, projects, repo paths, Google accounts, review and fix settings) can also be changed
+   on the dashboard's **Settings** page.
+
+See `docs/COMPLIANCE.md` for how each Anthropic and Google rule is respected.
 
 ### Windows
 

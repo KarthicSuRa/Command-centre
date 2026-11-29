@@ -111,30 +111,41 @@ function runProcess(cmd, args, { cwd, env, logFile, minutes }) {
   });
 }
 
-// Claude CLI with `--output-format json` ends with one JSON result object.
-export function parseClaudeJson(out) {
-  const lines = out.trim().split('\n').reverse();
-  for (const l of lines) {
+// Both official CLIs can end with one JSON result object:
+//   claude --output-format json -> { type: 'result', result, total_cost_usd, usage }
+//   agy    --output-format json -> { status, response, usage: { total_tokens, ... }, error? }
+// Docs: code.claude.com/docs/en/headless, antigravity.google/docs/cli/headless
+const isResult = (j) => j && typeof j === 'object' && (j.type === 'result' || 'total_cost_usd' in j || ('status' in j && ('response' in j || 'usage' in j || 'error' in j)));
+export function parseAgentJson(out) {
+  const trimmed = out.trim();
+  try { const j = JSON.parse(trimmed); if (isResult(j)) return j; } catch { /* not one clean object */ }
+  const start = trimmed.lastIndexOf('\n{');
+  if (start >= 0) { try { const j = JSON.parse(trimmed.slice(start + 1)); if (isResult(j)) return j; } catch { /* keep looking */ } }
+  for (const l of trimmed.split('\n').reverse()) {
     const t = l.trim();
-    if (!t.startsWith('{') || !t.includes('"type"')) continue;
-    try { const j = JSON.parse(t); if (j.type === 'result' || 'total_cost_usd' in j) return j; } catch { /* keep looking */ }
+    if (!t.startsWith('{')) continue;
+    try { const j = JSON.parse(t); if (isResult(j)) return j; } catch { /* keep looking */ }
   }
   return null;
 }
+export const parseClaudeJson = parseAgentJson;
 
 function usageOf(out, extra) {
-  const j = parseClaudeJson(out);
-  if (!j) return null;
-  const u = j.usage || {};
+  const j = parseAgentJson(out);
+  if (!j || !j.usage) return null;
+  const u = j.usage;
+  const input = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_tokens || 0);
+  const output = (u.output_tokens || 0) + (u.thinking_tokens || 0);
   return {
-    cost_usd: Number(j.total_cost_usd ?? j.cost_usd ?? 0),
-    input_tokens: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0),
-    output_tokens: u.output_tokens || 0,
+    cost_usd: j.total_cost_usd !== undefined ? Number(j.total_cost_usd) : null, // agy reports tokens, not cost
+    input_tokens: input,
+    output_tokens: output,
+    total_tokens: u.total_tokens || input + output,
     ...extra,
   };
 }
 
-const textOf = (out) => parseClaudeJson(out)?.result ?? out;
+const textOf = (out) => { const j = parseAgentJson(out); return j?.result ?? j?.response ?? out; };
 const tail = (s, n = 4000) => (s.length > n ? `…${s.slice(-n)}` : s);
 const shell = (c) => (process.platform === 'win32' ? ['cmd.exe', ['/d', '/s', '/c', c]] : ['sh', ['-c', c]]);
 
@@ -224,6 +235,12 @@ export async function runTask(task) {
     run.exit = res.code;
     const usage = usageOf(res.out, { task: task.id, pool: task.pool, worker: task.worker, role: 'worker', attempt });
     if (usage) emit('run_usage', usage);
+    // agy exits 0 even when its JSON status says otherwise; trust the status.
+    const result = parseAgentJson(res.out);
+    if (result?.status && result.status !== 'SUCCESS' && res.code === 0) {
+      res.code = 1;
+      fs.appendFileSync(logFile, `\n[cc] agent status ${result.status}${result.error ? `: ${JSON.stringify(result.error).slice(0, 300)}` : ''}\n`);
+    }
 
     if (res.error) return finish('failed', `could not start ${cmd}: ${res.error}`);
     if (res.timedOut) return finish('failed', await triage(`stopped after the ${task.budget.minutes} min budget`));

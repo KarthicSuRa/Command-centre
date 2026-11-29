@@ -41,6 +41,26 @@ loadDotEnv();
 
 switch (cmd) {
   case 'init': init(); break;
+  case 'setup': {
+    if (rest[0] !== 'claude-statusline') { console.log('Usage: cc setup claude-statusline'); break; }
+    const os = await import('node:os');
+    const dir = path.join(os.homedir(), '.claude');
+    const file = path.join(dir, 'settings.json');
+    const script = path.join(P.root, 'src', 'reporters', 'claude-statusline.js');
+    const command = `node "${script}"`;
+    let cur = {};
+    if (fs.existsSync(file)) { try { cur = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { console.log(`Couldn't read ${file} as JSON; add this yourself:\n  "statusLine": { "type": "command", "command": ${JSON.stringify(command)} }`); break; } }
+    if (cur.statusLine && cur.statusLine.command !== command) {
+      console.log(`You already have a status line (${cur.statusLine.command}).\nTo keep it and feed the Command Centre too, make your script also pipe its input to:\n  ${command}`);
+      break;
+    }
+    fs.mkdirSync(dir, { recursive: true });
+    if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.bak`);
+    cur.statusLine = { type: 'command', command };
+    fs.writeFileSync(file, JSON.stringify(cur, null, 2) + '\n');
+    console.log(`Done. Claude Code now reports your 5-hour and weekly usage to the Command Centre whenever you use it.\n(Backup of the old settings: ${file}.bak)`);
+    break;
+  }
   case 'demo': {
     const { seedDemo, clearDemo } = await import('./lib/demo.js');
     if (rest[0] === 'clear') console.log(`Removed ${clearDemo()} sample tasks.`);
@@ -59,7 +79,7 @@ switch (cmd) {
     break;
   }
   case undefined: case '-h': case '--help':
-    console.log('Usage: cc init | up | demo [clear] | dispatch | web | bot | mcp | <command words, e.g. "status", "go 12", "plan: ...">');
+    console.log('Usage: cc init | up | setup claude-statusline | demo [clear] | dispatch | web | bot | mcp | <command words, e.g. "status", "go 12", "plan: ...">');
     break;
   default: {
     const { handle } = await import('./bot/commands.js');

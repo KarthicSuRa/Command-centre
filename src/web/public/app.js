@@ -38,6 +38,10 @@ const P = {
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   live: '<circle cx="12" cy="12" r="2.5"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
   graph: '<circle cx="5" cy="6" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path d="M7.5 6.5 16.5 11M7.5 17.5l9-5"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+  shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>',
   coins: '<ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7M9 15v3c0 1.7 2.7 3 6 3s6-1.3 6-3v-5c0-1.6-2.4-2.9-5.5-3"/>',
 };
 const icon = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ''}</svg>`;
@@ -77,6 +81,7 @@ const VIEWS = [
   ['team', 'AI team', 'team'],
   ['projects', 'Projects', 'folder'],
   ['activity', 'Activity', 'activity'],
+  ['settings', 'Settings', 'gear'],
 ];
 
 /* ---------- State ---------- */
@@ -102,7 +107,11 @@ const inHours = (h) => (h === null || h === undefined ? '' : h < 1 ? 'in under 1
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
   if (r.status === 401) throw new Error('This device isn’t signed in. Open the dashboard once with ?token=YOUR_TOKEN.');
-  if (!r.ok) throw new Error(`The server answered ${r.status}. Check that “cc up” is still running.`);
+  if (!r.ok) {
+    let msg = '';
+    try { msg = (await r.json()).error; } catch { /* not json */ }
+    throw new Error(msg || `The server answered ${r.status}. Check that “cc up” is still running.`);
+  }
   return r.json();
 }
 const command = (text) => api('/api/command', { method: 'POST', body: JSON.stringify({ text }) });
@@ -165,7 +174,7 @@ function mini(t) {
 
 function ring(p, color) {
   const known = p.used_pct !== null;
-  const left = known ? 100 - p.used_pct : 0;
+  const left = known ? Math.round(100 - p.used_pct) : 0;
   const C = 2 * Math.PI * 21;
   return `<div class="ring" role="img" aria-label="${known ? `${left}% left` : 'usage not reported'}">
     <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="21" fill="none" stroke="#eef1f7" stroke-width="6"/>
@@ -190,7 +199,9 @@ function agentCard(p) {
       <span class="agent-name">${esc(a.name)} ${p.burn_down && !human ? '<span class="badge-burn">Use before reset</span>' : ''}</span>
       <span class="agent-sub">${esc(a.role)}${human ? '' : ` · ${reset}`}</span>
       <span class="agent-doing">${doing}</span>
-      ${human ? '' : `<span data-usage="${esc(p.id)}"><button type="button" class="set-usage" data-set-usage="${esc(p.id)}">${p.used_pct === null ? 'Set usage' : `Update usage (${nf.format(p.used_pct)}% used)`}</button></span>`}
+      ${human ? '' : p.source === 'claude-code'
+        ? `<span class="live-src"><span class="live-dot"></span>Live from Claude Code${p.five_hour_pct !== null && p.five_hour_pct !== undefined ? ` · 5h window ${nf.format(Math.round(p.five_hour_pct))}% used` : ''}</span>`
+        : `<span data-usage="${esc(p.id)}"><button type="button" class="set-usage" data-set-usage="${esc(p.id)}">${p.used_pct === null ? 'Set usage' : `Update usage (${nf.format(p.used_pct)}% used)`}</button></span>`}
     </div>
     ${human ? '' : ring(p, a.color)}
   </div>`;
@@ -313,6 +324,8 @@ function renderMain() {
   const v = view();
   const main = $('#main');
   if (v !== 'live') delete main.dataset.live;
+  if (v !== 'settings') delete main.dataset.settings;
+  if (v === 'settings') { if (main.dataset.settings !== '1') { main.dataset.settings = '1'; loadSettings(); } return; }
   if (v === 'overview') {
     main.innerHTML = `${composer()}${kpis()}<div class="cols"><div class="stack">${needsCard()}${activityCard(6)}</div><div class="stack">${teamCard()}</div></div>${pipelineCard()}`;
   } else if (v === 'live') {
@@ -334,7 +347,7 @@ function renderChrome() {
   const needs = tasksIn(NEEDS_YOU).length;
   const link = (k, label, ic, cls) => `<a href="?view=${k}" data-view="${k}" ${v === k ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span>${k === 'tasks' && needs ? `<span class="count num">${nf.format(needs)}</span>` : ''}</a>`;
   $('#nav').innerHTML = VIEWS.map(([k, l, i]) => link(k, l, i)).join('');
-  $('#tabbar').innerHTML = VIEWS.filter(([k]) => k !== 'activity').map(([k, l, i]) => link(k, l === 'AI team' ? 'Team' : l, i)).join('');
+  $('#tabbar').innerHTML = VIEWS.filter(([k]) => !['activity', 'projects'].includes(k)).map(([k, l, i]) => link(k, l === 'AI team' ? 'Team' : l, i)).join('');
 
   const h = new Date().getHours();
   const hello = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
@@ -619,6 +632,140 @@ setInterval(() => {
   for (const el of document.querySelectorAll('[data-since]')) if (el.dataset.since) el.textContent = elapsed(el.dataset.since);
 }, 1000);
 
+
+/* ---------- Settings ---------- */
+let CFG = null;
+const DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
+const opt = (v, label, cur) => `<option value="${esc(v)}" ${String(v) === String(cur ?? '') ? 'selected' : ''}>${esc(label)}</option>`;
+const copyBtn = (text) => `<button type="button" class="btn sm ghost" data-copy="${esc(text)}">${icon('copy')}Copy</button>`;
+
+function signInCmd(w) {
+  if (!w.home) return w.binary || '';
+  const sub = w.home.replace(/^~[/\\]/, '');
+  return CFG.platform === 'win32'
+    ? `set "HOME=%USERPROFILE%\\${sub.replace(/\//g, '\\')}" & set "USERPROFILE=%USERPROFILE%\\${sub.replace(/\//g, '\\')}" & ${w.binary}`
+    : `HOME=${w.home} ${w.binary}`;
+}
+
+function poolForm(p) {
+  const a = agent(p.id);
+  const cap = S.capacity.find((c) => c.id === p.id) || {};
+  const w = CFG.workers.find((x) => x.pool === p.id && x.home);
+  const isClaude = p.id === 'claude';
+  const reset = p.weekly_reset
+    ? `<label>Weekly reset<span class="pair"><select name="day">${DAYS.map(([v, l]) => opt(v, l, p.weekly_reset.day)).join('')}</select><input name="time" type="time" value="${esc(p.weekly_reset.time)}"></span></label>`
+    : `<label>Reset<span class="ro">${p.monthly_reset_day ? `Monthly, on day ${p.monthly_reset_day}` : 'No reset window'}</span></label>`;
+  const feed = isClaude
+    ? `<div class="feed-note ${CFG.claude_statusline ? 'ok' : ''}">${icon(CFG.claude_statusline ? 'checkCircle' : 'info')}<div><b>${CFG.claude_statusline ? 'Live usage is on.' : 'Turn on live usage.'}</b> ${CFG.claude_statusline
+        ? `Claude Code reports your 5-hour and weekly usage here whenever you use it${cap.source === 'claude-code' ? ` (last update ${ago(cap.reported_at)})` : ''}.`
+        : 'Claude Code can hand its own usage numbers to the dashboard through its official status line. Run this once on the machine where you use Claude Code:'}
+        ${CFG.claude_statusline ? '' : `<div class="cmdline"><code>node src${CFG.platform === 'win32' ? '\\' : '/'}cli.js setup claude-statusline</code>${copyBtn(`node src${CFG.platform === 'win32' ? '\\' : '/'}cli.js setup claude-statusline`)}</div>`}</div></div>`
+    : p.id.startsWith('antigravity') ? `<div class="feed-note">${icon('info')}<div><b>Usage is typed in.</b> Google offers no official way for other apps to read Antigravity quota, and the tools that do it reuse your login, which Google's terms forbid. Glance at <code>/usage</code> in Antigravity and record it here:
+        <span class="inline-usage" data-usage="${esc(p.id)}"><button type="button" class="set-usage" data-set-usage="${esc(p.id)}">${cap.used_pct === null || cap.used_pct === undefined ? 'Set usage' : `Update usage (${nf.format(cap.used_pct)}% used)`}</button></span>
+        ${w ? `<p class="sub" style="margin-top:8px">Sign in this account once (opens Google sign-in):</p><div class="cmdline"><code>${esc(signInCmd(w))}</code>${copyBtn(signInCmd(w))}</div>` : ''}</div></div>`
+    : p.id === 'claude-sdk' ? `<div class="feed-note">${icon('info')}<div><b>Spend is measured per run.</b> Headless Claude runs report their exact cost; the Live view adds them up against your monthly credit.</div></div>` : '';
+  return `<form class="set-row" data-form="pool" data-id="${esc(p.id)}">
+    <div class="set-who"><span class="avatar" style="--a:${a.color}">${esc(a.short)}</span><div><b>${esc(p.label)}</b><span class="sub">${esc(a.role)}</span></div></div>
+    <div class="form-grid">
+      ${reset}
+      <label>Ends on<input name="expires" type="date" value="${esc(p.expires || '')}"></label>
+      <label>Parallel runs<input name="max_parallel" type="number" min="1" max="4" inputmode="numeric" value="${esc(p.max_parallel ?? 1)}"></label>
+      <label>Pause between runs (s)<input name="min_gap_seconds" type="number" min="0" max="3600" inputmode="numeric" value="${esc(p.min_gap_seconds ?? 0)}"></label>
+    </div>
+    ${feed}
+    <div class="set-actions"><button class="btn sm primary" type="submit">Save</button></div>
+  </form>`;
+}
+
+function projectForm(p, isNew = false) {
+  const workers = CFG.workers.filter((w) => !['claude-reviewer', 'claude-triage'].includes(w.name));
+  return `<details class="proj-edit" ${isNew ? '' : ''}><summary>${isNew ? `${icon('sparkles')}<b>Add a project</b>` : `<span class="avatar sm" style="--a:hsl(${[...p.slug].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 70% 52%)">${esc(p.name.split(/[\s/]+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase())}</span><b>${esc(p.name)}</b><span class="tag">${p.data_class === 'client' ? 'Client' : p.data_class === 'own' ? 'Yours' : 'Public'}</span>${p.repo ? '' : '<span class="tag warnish">No repo path</span>'}${p.google_account ? `<span class="tag">Account ${esc(p.google_account)}</span>` : ''}`}${icon('chevron', 'i chev')}</summary>
+    <form data-form="${isNew ? 'new-project' : 'project'}" data-id="${isNew ? '' : esc(p.slug)}" class="form-grid wide">
+      <label>Name<input name="name" required maxlength="80" value="${esc(p.name || '')}"></label>
+      <label>Data<select name="data_class">${[['client', 'Client (MCM): never free models'], ['own', 'Yours'], ['public', 'Public / open source']].map(([v, l]) => opt(v, l, p.data_class || 'own')).join('')}</select></label>
+      ${isNew ? '' : `<label>Status<select name="status">${[['active', 'Active'], ['paused', 'Paused'], ['archived', 'Archived']].map(([v, l]) => opt(v, l, p.status)).join('')}</select></label>`}
+      <label>Priority<select name="priority">${[[1, 'High'], [2, 'Normal'], [3, 'Low']].map(([v, l]) => opt(v, l, p.priority ?? 2)).join('')}</select></label>
+      <label class="span2">Repo path on this machine<input name="repo" placeholder="${CFG.platform === 'win32' ? 'C:\\Users\\you\\code\\project' : '/home/you/code/project'}" value="${esc(p.repo || '')}"></label>
+      <label>Works in<input name="works_in" value="${esc(p.works_in || 'Antigravity IDE')}"></label>
+      <label>Google account<select name="google_account">${[['', 'None'], ['A', 'Account A'], ['B', 'Account B'], ['C', 'Account C']].map(([v, l]) => opt(v, l, p.google_account)).join('')}</select></label>
+      <label>Default worker<select name="default_worker">${workers.map((w) => opt(w.name, `${w.name}${w.model ? ` (${w.model})` : ''}`, p.default_worker || 'antigravity-a')).join('')}</select></label>
+      <label class="span2">Checks after each task (one command per line)<textarea name="checks" rows="2" placeholder="npm test">${esc((p.checks || []).join('\n'))}</textarea></label>
+      ${isNew ? '' : `<label class="span2">Next milestone<input name="next_milestone" value="${esc(p.next_milestone || '')}"></label>`}
+      <div class="set-actions span2"><button class="btn sm primary" type="submit">${isNew ? 'Add project' : 'Save project'}</button></div>
+    </form></details>`;
+}
+
+function renderSettings() {
+  const main = $('#main');
+  const L = CFG.loop || {};
+  main.innerHTML = `
+    <section class="card"><div class="card-head"><h2>${icon('team')}Subscriptions</h2></div><div class="card-body set-list">${CFG.pools.filter((p) => p.id !== 'human').map(poolForm).join('')}</div></section>
+    <div class="cols">
+      <div class="stack">
+        <section class="card"><div class="card-head"><h2>${icon('folder')}Projects</h2></div><div class="card-body">${CFG.projects.map((p) => projectForm(p)).join('')}${projectForm({}, true)}</div></section>
+      </div>
+      <div class="stack">
+        <section class="card"><div class="card-head"><h2>${icon('zap')}Automation</h2></div><div class="card-body">
+          <form data-form="settings" class="form-grid">
+            <label class="span2">Your name (greeting)<input name="owner" maxlength="40" value="${esc(CFG.owner)}"></label>
+            <label class="span2">How Opus plans your hints<select name="planner_mode">${opt('interactive', 'In my Claude Code session (uses my plan limits)', CFG.planner.mode)}${opt('headless', 'Right away in the background (uses Agent SDK credit)', CFG.planner.mode)}</select></label>
+            <label class="check span2"><input type="checkbox" name="review" ${L.review !== false ? 'checked' : ''}><span>Sonnet reviews every finished run</span></label>
+            <label class="check span2"><input type="checkbox" name="triage" ${L.triage ? 'checked' : ''}><span>Haiku explains failures</span></label>
+            <label>Automatic fixes<select name="max_fix_attempts">${[0, 1, 2].map((n) => opt(n, n === 0 ? 'None' : `${n} per task`, L.max_fix_attempts ?? 1)).join('')}</select></label>
+            <label>Monthly Claude credit ($)<input name="monthly_sdk_credit_usd" type="number" min="0" step="1" inputmode="decimal" value="${esc(CFG.monthly_sdk_credit_usd ?? 20)}"></label>
+            <div class="set-actions span2"><button class="btn sm primary" type="submit">Save</button></div>
+          </form></div></section>
+        <section class="card"><div class="card-head"><h2>${icon('terminal')}Tools on this machine</h2><button type="button" class="btn sm soft" data-check-tools>Check now</button></div><div class="card-body" id="tools-out"><p class="sub">Checks that claude, agy and opencode are installed. Runs only <code>--version</code>: no quota used.</p></div></section>
+        <section class="card"><div class="card-head"><h2>${icon('phone')}Phone and security</h2></div><div class="card-body">
+          <ul class="checks">
+            <li>${icon(CFG.phone.telegram ? 'checkCircle' : 'info')}<span>${CFG.phone.telegram ? 'Telegram bot is on.' : 'Telegram bot is off. Add TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID to the .env file, then restart.'}</span></li>
+            <li>${icon(CFG.phone.web_token ? 'checkCircle' : 'info')}<span>${CFG.phone.web_token ? 'Dashboard sign-in token is set.' : 'No dashboard token. Fine on this machine only; set CC_WEB_TOKEN in .env before opening it to your phone.'}</span></li>
+            <li>${icon('shield')}<span>Secrets live only in <code>.env</code> on this machine. This page never shows or stores them.</span></li>
+          </ul></div></section>
+        <section class="card"><div class="card-head"><h2>${icon('shield')}Rules this setup follows</h2></div><div class="card-body">
+          <ul class="checks rules">
+            <li>${icon('checkCircle')}<span>Claude runs only through the official <code>claude</code> program, signed in by you. Nothing reads or reuses your Claude login. <a href="https://code.claude.com/docs/en/legal-and-compliance" target="_blank" rel="noopener">Anthropic’s rules</a></span></li>
+            <li>${icon('checkCircle')}<span>Claude usage comes from Claude Code’s own status line, its documented way to share it. <a href="https://code.claude.com/docs/en/statusline" target="_blank" rel="noopener">Docs</a></span></li>
+            <li>${icon('checkCircle')}<span>Antigravity runs only as the official <code>agy</code> program in its documented headless mode. Nothing touches your Google login or Google’s servers directly. <a href="https://antigravity.google/docs/cli/headless" target="_blank" rel="noopener">Docs</a></span></li>
+            <li>${icon('checkCircle')}<span>Every run is approved by you, one at a time per account, with a pause between runs: personal use, not a background farm.</span></li>
+            <li>${icon('checkCircle')}<span>Client code never goes to free models, which may keep data for training.</span></li>
+          </ul></div></section>
+      </div>
+    </div>`;
+}
+
+async function loadSettings() {
+  try { CFG = await api('/api/config'); if (view() === 'settings') renderSettings(); } catch (e) { say(e.message, 'warn'); }
+}
+
+function formValues(f) {
+  const v = Object.fromEntries(new FormData(f).entries());
+  for (const c of f.querySelectorAll('input[type=checkbox]')) v[c.name] = c.checked;
+  return v;
+}
+
+async function saveForm(f) {
+  const v = formValues(f);
+  const btn = f.querySelector('[type=submit]'); if (btn) btn.disabled = true;
+  try {
+    if (f.dataset.form === 'pool') {
+      const body = { expires: v.expires || '', max_parallel: v.max_parallel, min_gap_seconds: v.min_gap_seconds };
+      if (v.day) body.weekly_reset = { day: v.day, time: v.time };
+      await api(`/api/config/pool/${f.dataset.id}`, { method: 'PUT', body: JSON.stringify(body) });
+    } else if (f.dataset.form === 'project' || f.dataset.form === 'new-project') {
+      const body = { ...v, checks: String(v.checks || '').split('\n'), priority: Number(v.priority) };
+      if (f.dataset.form === 'project') await api(`/api/config/project/${f.dataset.id}`, { method: 'PUT', body: JSON.stringify(body) });
+      else await api('/api/config/project', { method: 'POST', body: JSON.stringify(body) });
+    } else if (f.dataset.form === 'settings') {
+      await api('/api/config/settings', { method: 'PUT', body: JSON.stringify({ ...v, max_fix_attempts: Number(v.max_fix_attempts), monthly_sdk_credit_usd: Number(v.monthly_sdk_credit_usd) }) });
+    }
+    say('Saved.', 'ok');
+    await refresh(true);
+    await loadSettings();
+  } catch (e) { say(e.message, 'warn'); }
+  if (btn) btn.disabled = false;
+}
+
 /* ---------- Detail drawer ---------- */
 const dlg = $('#detail');
 function openDetail(id) {
@@ -717,6 +864,17 @@ document.addEventListener('click', async (ev) => {
     $('#main').focus({ preventScroll: true }); window.scrollTo({ top: 0 });
     return;
   }
+  const cp = ev.target.closest('[data-copy]');
+  if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copy); say('Copied. Paste it into a terminal on that machine.', 'ok'); } catch { say('Couldn’t copy; select the text and copy it yourself.', 'warn'); } return; }
+  if (ev.target.closest('[data-check-tools]')) {
+    const out = $('#tools-out'); out.innerHTML = '<p class="sub">Checking…</p>';
+    try {
+      const r = await api('/api/config/check-tools', { method: 'POST' });
+      out.innerHTML = `<ul class="checks">${r.tools.map((t) => `<li>${icon(t.found ? 'checkCircle' : 'alert')}<span><b>${esc(t.bin)}</b> ${t.found ? esc(t.version || 'installed') : esc(t.error || 'not working')}</span></li>`).join('')}
+        ${r.profiles.map((p) => `<li>${icon(p.used ? 'checkCircle' : 'info')}<span><b>${esc(p.worker)}</b> ${p.used ? 'profile folder in use' : 'not signed in yet: use the sign-in command under Subscriptions'}</span></li>`).join('')}</ul>`;
+    } catch (e) { out.innerHTML = `<p class="warn">${esc(e.message)}</p>`; }
+    return;
+  }
   const ct = ev.target.closest('[data-console]');
   if (ct) {
     consoleTask = ct.dataset.console;
@@ -765,6 +923,10 @@ document.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const pool = ev.target.dataset.usageForm; const v = ev.target.querySelector('input').value;
     await submitText(`usage ${pool} ${v}`);
+    if (view() === 'settings') loadSettings();
+  } else if (ev.target.dataset.form) {
+    ev.preventDefault();
+    saveForm(ev.target);
   }
 });
 
